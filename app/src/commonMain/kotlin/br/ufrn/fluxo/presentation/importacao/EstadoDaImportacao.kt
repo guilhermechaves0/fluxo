@@ -24,10 +24,19 @@ sealed interface EstadoDaImportacao {
     data class Falha(val mensagem: String) : EstadoDaImportacao
 }
 
-/** Separa o que é novo do que já está na lista, comparando pelo id que a api monta do extrato. */
+/**
+ * Separa o que é novo do que já está na lista. O id não serve para comparar: quem guarda as transações dá um id
+ * novo a cada uma. Compara descrição, valor, data e tipo, e cada transação que já existe cobre uma só do
+ * extrato, para que dois cafés iguais no mesmo dia não virem um.
+ */
 fun montarPrevia(nomeDoArquivo: String, extrato: Extrato, existentes: List<Transacao>): EstadoDaImportacao.Previa {
-    val ids = existentes.map { it.id }.toSet()
-    val (repetidas, novas) = extrato.transacoes.partition { it.id in ids }
+    val restantes = existentes.groupingBy { it.semId() }.eachCount().toMutableMap()
+    val (repetidas, novas) = extrato.transacoes.partition { transacao ->
+        val chave = transacao.semId()
+        val sobra = restantes[chave] ?: 0
+        if (sobra > 0) restantes[chave] = sobra - 1
+        sobra > 0
+    }
     return EstadoDaImportacao.Previa(
         nomeDoArquivo = nomeDoArquivo,
         origem = extrato.origem,
@@ -36,3 +45,5 @@ fun montarPrevia(nomeDoArquivo: String, extrato: Extrato, existentes: List<Trans
         ignoradas = extrato.ignorados,
     )
 }
+
+private fun Transacao.semId() = copy(id = "", categoria = null)
