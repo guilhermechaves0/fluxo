@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 
 private const val TAMANHO_DA_PAGINA = 100
 private const val NOME_DA_CONTA = "Principal"
+private const val MENSAGEM_INESPERADA = "falha não prevista"
 
 /**
  * As transações na api do Fluxo. O app trabalha com uma conta só: o repositório procura a conta pelo
@@ -50,7 +51,8 @@ class RepositorioDeTransacoesRemoto(
             todas += resposta.itens.map { it.paraDominio() }
             pagina++
         } while (resposta.itens.isNotEmpty() && todas.size < resposta.total)
-        Listagem(todas)
+        // Se outra gravação acontece entre duas páginas, o mesmo id pode vir duas vezes; o id é chave da lista.
+        Listagem(todas.distinctBy { it.id })
     }
 
     /** Um POST por transação. Se um falhar, os anteriores já ficaram na api. */
@@ -70,7 +72,8 @@ class RepositorioDeTransacoesRemoto(
         contaId ?: (acharConta() ?: criarConta()).also { contaId = it }
     }
 
-    // O filtro `nome` da api é "contém"; só vale a conta de nome igual.
+    // O filtro `nome` da api é "contém"; só vale a conta de nome igual, sem diferenciar maiúsculas (a api não
+    // diferencia: criar "Principal" com "principal" já existente dá 409).
     private suspend fun acharConta(): String? {
         var pagina = 0
         do {
@@ -79,7 +82,7 @@ class RepositorioDeTransacoesRemoto(
                 parameter("pagina", pagina)
                 parameter("tamanho", TAMANHO_DA_PAGINA)
             }.body<PaginaDto<ContaDto>>()
-            resposta.itens.firstOrNull { it.nome == nomeDaConta }?.let { return it.id }
+            resposta.itens.firstOrNull { it.nome.equals(nomeDaConta, ignoreCase = true) }?.let { return it.id }
             pagina++
         } while (resposta.itens.isNotEmpty() && pagina * TAMANHO_DA_PAGINA < resposta.total)
         return null
@@ -117,7 +120,7 @@ class RepositorioDeTransacoesRemoto(
             FalhaNoRepositorio.RespostaInvalida("JSON fora do formato", e)
         }
     } catch (e: Exception) {
-        throw FalhaNoRepositorio.RespostaInvalida("erro inesperado: ${e.message}", e)
+        throw FalhaNoRepositorio.RespostaInvalida(MENSAGEM_INESPERADA, e)
     }
 
     private fun semConexao(causa: Throwable) =

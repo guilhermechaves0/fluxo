@@ -15,7 +15,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
-import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.ByteChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -105,6 +105,38 @@ class RepositorioDeTransacoesRemotoTest {
         }
         repositorio.listar()
         assertEquals("/contas/c-1/transacoes", requisicoes.last().url.encodedPath)
+    }
+
+    @Test
+    fun contaComOutraCaixaDeLetrasServe() = runTest {
+        val minuscula = """{"id":"c-5","nome":"principal"}"""
+        val repositorio = repositorio {
+            when {
+                it.url.encodedPath == "/contas" && it.method == HttpMethod.Get -> json(pagina(minuscula, 1))
+                it.url.encodedPath == "/contas" -> json(CONTA, HttpStatusCode.Conflict)
+                else -> json(pagina("", 0))
+            }
+        }
+        repositorio.listar()
+        assertEquals("/contas/c-5/transacoes", requisicoes.last().url.encodedPath)
+        assertTrue(requisicoes.none { it.method == HttpMethod.Post })
+    }
+
+    @Test
+    fun idRepetidoEntreAsPaginasApareceUmaVezSo() = runTest {
+        val repositorio = repositorio {
+            if (it.url.encodedPath == "/contas") {
+                json(pagina(CONTA, 1))
+            } else if (it.url.parameters["pagina"] == "0") {
+                json(pagina((1..100).joinToString(",", transform = ::transacaoJson), 101))
+            } else {
+                // O t-100 desceu da página 0 para a 1 porque entrou uma gravação no meio.
+                json(pagina((100..101).joinToString(",", transform = ::transacaoJson), 101))
+            }
+        }
+        val ids = repositorio.listar().transacoes.map { it.id }
+        assertEquals(101, ids.size)
+        assertEquals(ids.distinct(), ids)
     }
 
     @Test
@@ -225,7 +257,10 @@ class RepositorioDeTransacoesRemotoTest {
     @Test
     fun excecaoInesperadaTambemViraFalhaDoDominio() = runTest {
         val repositorio = repositorio { throw IllegalStateException("algo que ninguém previu") }
-        assertFailsWith<FalhaNoRepositorio.RespostaInvalida> { repositorio.listar() }
+        val falha = assertFailsWith<FalhaNoRepositorio.RespostaInvalida> { repositorio.listar() }
+        // A mensagem vai para a tela: nada do texto interno da exceção, que fica só como causa.
+        assertEquals("falha não prevista", falha.message)
+        assertEquals("algo que ninguém previu", falha.cause?.message)
     }
 
     @Test
@@ -235,9 +270,10 @@ class RepositorioDeTransacoesRemotoTest {
     }
 
     @Test
-    fun conexaoQueCaiAoLerOCorpoDoErroAindaViraRespostaInvalida() = runTest {
-        val repositorio = repositorio { respond(ByteReadChannel("x"), HttpStatusCode.InternalServerError) }
-        val falha = assertFailsWith<FalhaNoRepositorio.RespostaInvalida> { repositorio.listar() }
-        assertTrue(falha.message!!.startsWith("status 500"))
+    fun conexaoQueCaiAoLerOCorpoDoErroViraSemConexao() = runTest {
+        // O corpo da resposta de erro falha de verdade na leitura: a conexão caiu, não é resposta inválida.
+        val corpo = ByteChannel().apply { cancel(IOException("a conexão caiu")) }
+        val repositorio = repositorio { respond(corpo, HttpStatusCode.InternalServerError) }
+        assertFailsWith<FalhaNoRepositorio.SemConexao> { repositorio.listar() }
     }
 }
