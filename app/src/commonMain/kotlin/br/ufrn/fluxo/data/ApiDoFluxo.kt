@@ -3,9 +3,6 @@ package br.ufrn.fluxo.data
 import br.ufrn.fluxo.domain.Extrato
 import br.ufrn.fluxo.domain.FalhaNoRepositorio
 import br.ufrn.fluxo.domain.RepositorioDeImportacao
-import br.ufrn.fluxo.dominio.Tipo
-import br.ufrn.fluxo.dominio.Transacao
-import br.ufrn.fluxo.dominio.categoriaPeloNome
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -17,22 +14,13 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.datetime.LocalDate
 import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-
-/**
- * Endereço da api do Fluxo (DIM0547). No celular, `adb reverse tcp:8081 tcp:8081` faz o localhost
- * do aparelho chegar à api que roda no computador. A 8081 evita a 8080, que costuma estar ocupada.
- */
-const val URL_DA_API = "http://localhost:8081"
 
 private const val TEMPO_MAXIMO_MS = 30_000L
-private val JSON = Json { ignoreUnknownKeys = true }
 
 /** Cliente da api. Recebe o HttpClient de fora para que os testes usem o MockEngine do Ktor. */
-class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: HttpClient = clientePadrao()) :
+class ApiDoFluxo(private val url: String = enderecoDaApi, private val cliente: HttpClient = clientePadrao()) :
     RepositorioDeImportacao {
     /** Envia o extrato e devolve as transações que ele geraria. A api não grava nada nesta chamada. */
     override suspend fun previa(nomeDoArquivo: String, conteudo: ByteArray): Extrato {
@@ -41,10 +29,10 @@ class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: Http
         // SerializationException é uma IllegalArgumentException, então o catch cobre JSON fora do
         // formato e transação com dado inválido (data, tipo ou valor).
         return try {
-            val corpo = JSON.decodeFromString<PreviaJson>(resposta.bodyAsText())
+            val corpo = JsonDaApi.decodeFromString<PreviaJson>(resposta.bodyAsText())
             Extrato(
                 origem = corpo.origem,
-                transacoes = corpo.transacoes.map { it.paraTransacao() },
+                transacoes = corpo.transacoes.map { it.paraDominio() },
                 ignorados = corpo.ignorados.map { it.motivo },
             )
         } catch (e: IllegalArgumentException) {
@@ -69,40 +57,21 @@ class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: Http
 
     // Erros vêm como application/problem+json (RFC 9457); o texto do campo detail vai para a tela.
     private suspend fun detalhe(resposta: HttpResponse): String =
-        runCatching { JSON.decodeFromString<ProblemaJson>(resposta.bodyAsText()).detail }.getOrNull()
+        runCatching { JsonDaApi.decodeFromString<ProblemaJson>(resposta.bodyAsText()).detail }.getOrNull()
             ?: "A api respondeu ${resposta.status.value}."
 }
 
 private fun clientePadrao() = HttpClient {
-    install(ContentNegotiation) { json(JSON) }
+    install(ContentNegotiation) { json(JsonDaApi) }
     install(HttpTimeout) { requestTimeoutMillis = TEMPO_MAXIMO_MS }
 }
 
 @Serializable
 private data class PreviaJson(
     val origem: String,
-    val transacoes: List<TransacaoJson>,
+    val transacoes: List<TransacaoDto>,
     val ignorados: List<IgnoradoJson> = emptyList(),
 )
-
-@Serializable
-private data class TransacaoJson(
-    val id: String,
-    val descricao: String,
-    val valorCentavos: Long,
-    val data: String,
-    val tipo: String,
-    val categoria: String? = null,
-) {
-    fun paraTransacao() = Transacao(
-        id,
-        descricao,
-        valorCentavos,
-        LocalDate.parse(data),
-        Tipo.valueOf(tipo),
-        categoria?.takeIf { it.isNotBlank() }?.let(::categoriaPeloNome),
-    )
-}
 
 @Serializable
 private data class IgnoradoJson(val posicao: Int, val motivo: String)

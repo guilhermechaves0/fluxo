@@ -1,0 +1,120 @@
+package br.ufrn.fluxo.data
+
+import br.ufrn.fluxo.domain.FalhaNoRepositorio
+import br.ufrn.fluxo.domain.Listagem
+import br.ufrn.fluxo.domain.RepositorioDeTransacoes
+import br.ufrn.fluxo.dominio.Transacao
+import io.ktor.client.HttpClient
+import io.ktor.client.call.NoTransformationFoundException
+import io.ktor.client.call.body
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.serialization.ContentConvertException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.io.IOException
+import kotlinx.serialization.Serializable
+
+private const val TAMANHO_DA_PAGINA = 100
+private const val NOME_DA_CONTA = "Principal"
+
+/**
+ * As transações na api do Fluxo. O app trabalha com uma conta só: o repositório procura a conta pelo
+ * nome, cria se ela não existir e guarda o id para as chamadas seguintes. As exceções do Ktor saem como
+ * [FalhaNoRepositorio]: o resto do app não conhece o Ktor.
+ */
+class RepositorioDeTransacoesRemoto(
+    private val cliente: HttpClient,
+    private val url: String,
+    private val nomeDaConta: String = NOME_DA_CONTA,
+) : RepositorioDeTransacoes {
+    private val trava = Mutex()
+    private var contaId: String? = null
+
+    override suspend fun listar(): Listagem = traduzindoFalhas {
+        val conta = idDaConta()
+        val todas = mutableListOf<Transacao>()
+        var pagina = 0
+        do {
+            val resposta = cliente.get("$url/contas/$conta/transacoes") {
+                parameter("pagina", pagina)
+                parameter("tamanho", TAMANHO_DA_PAGINA)
+            }.body<PaginaDto<TransacaoDto>>()
+            todas += resposta.itens.map { it.paraDominio() }
+            pagina++
+        } while (resposta.itens.isNotEmpty() && todas.size < resposta.total)
+        Listagem(todas)
+    }
+
+    /** Um POST por transação. Se um falhar, os anteriores já ficaram na api. */
+    override suspend fun adicionar(novas: List<Transacao>) = traduzindoFalhas {
+        val conta = idDaConta()
+        novas.forEach { nova ->
+            cliente.post("$url/contas/$conta/transacoes") {
+                contentType(ContentType.Application.Json)
+                setBody(nova.paraNovoDto())
+            }.body<TransacaoDto>()
+        }
+    }
+
+    // O id fica guardado depois da primeira vez; a trava evita criar a conta duas vezes
+    // se duas chamadas chegarem juntas.
+    private suspend fun idDaConta(): String = trava.withLock {
+        contaId ?: (acharConta() ?: criarConta()).also { contaId = it }
+    }
+
+    // O filtro `nome` da api é "contém"; só vale a conta de nome igual.
+    private suspend fun acharConta(): String? {
+        var pagina = 0
+        do {
+            val resposta = cliente.get("$url/contas") {
+                parameter("nome", nomeDaConta)
+                parameter("pagina", pagina)
+                parameter("tamanho", TAMANHO_DA_PAGINA)
+            }.body<PaginaDto<ContaDto>>()
+            resposta.itens.firstOrNull { it.nome == nomeDaConta }?.let { return it.id }
+            pagina++
+        } while (resposta.itens.isNotEmpty() && pagina * TAMANHO_DA_PAGINA < resposta.total)
+        return null
+    }
+
+    private suspend fun criarConta(): String = cliente.post("$url/contas") {
+        contentType(ContentType.Application.Json)
+        setBody(NovaContaDto(nomeDaConta))
+    }.body<ContaDto>().id
+
+    // Exceção de biblioteca vira falha do domínio: sem rede, é SemConexao; o resto, RespostaInvalida.
+    private suspend fun <T> traduzindoFalhas(chamada: suspend () -> T): T = try {
+        chamada()
+    } catch (e: IOException) {
+        throw FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", e)
+    } catch (e: ResponseException) {
+        throw FalhaNoRepositorio.RespostaInvalida(descreverErro(e), e)
+    } catch (e: ContentConvertException) {
+        throw FalhaNoRepositorio.RespostaInvalida("JSON fora do formato", e)
+    } catch (e: NoTransformationFoundException) {
+        throw FalhaNoRepositorio.RespostaInvalida("a resposta não é JSON", e)
+    } catch (e: IllegalArgumentException) {
+        // SerializationException é uma IllegalArgumentException, e uma transação com data, tipo ou valor
+        // inválido também: o JSON está bem formado, mas o conteúdo não serve.
+        throw FalhaNoRepositorio.RespostaInvalida("JSON fora do formato", e)
+    }
+
+    // A api responde erro em application/problem+json; o campo detail diz o que houve.
+    private suspend fun descreverErro(e: ResponseException): String {
+        val status = e.response.status.value
+        val detalhe = runCatching {
+            JsonDaApi.decodeFromString<ProblemaDto>(e.response.bodyAsText()).detail
+        }.getOrNull()
+        return if (detalhe.isNullOrBlank()) "status $status" else "status $status: $detalhe"
+    }
+}
+
+@Serializable
+private data class ProblemaDto(val detail: String? = null)
