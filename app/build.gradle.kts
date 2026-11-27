@@ -43,21 +43,30 @@ kotlin {
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.lifecycle.viewmodel.compose) // ViewModel multiplataforma
+            implementation(libs.lifecycle.runtime.compose) // collectAsStateWithLifecycle
+            implementation(libs.koin.core) // as peças se montam num lugar só
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose) // seletor de arquivo do sistema
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
+            // Dispatchers.Main no desktop (a thread do Swing): o ViewModel e o collectAsStateWithLifecycle usam.
+            implementation(libs.kotlinx.coroutines.swing)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.uiTest)
             implementation(libs.ktor.client.mock)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.turbine) // testa a sequência de estados de um StateFlow
         }
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs) // o Skia desenha a tela nos testes de interface
+            implementation(libs.koin.test) // verify() confere as dependências dos módulos (só na JVM)
         }
     }
 }
