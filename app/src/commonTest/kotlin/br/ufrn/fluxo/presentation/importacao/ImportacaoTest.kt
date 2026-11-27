@@ -23,6 +23,16 @@ class ImportacaoTest {
     }
 
     @Test
+    fun descricaoComEspacoNaPontaContaComoRepetida() {
+        // A api grava a descrição sem os espaços das pontas; o extrato traz como veio.
+        val existente = transacao("abc", 5)
+        val doExtrato = existente.copy(id = "imp-1", descricao = "  ${existente.descricao} ")
+        val previa = montarPrevia("a.ofx", Extrato("Banco", listOf(doExtrato), emptyList()), listOf(existente))
+        assertEquals(1, previa.repetidas)
+        assertEquals(0, previa.novas.size)
+    }
+
+    @Test
     fun resumoUsaSingularEPlural() {
         val uma =
             EstadoDaImportacao.Previa(

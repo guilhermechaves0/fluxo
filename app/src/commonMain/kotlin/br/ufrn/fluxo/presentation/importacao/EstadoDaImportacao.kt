@@ -26,7 +26,8 @@ sealed interface EstadoDaImportacao {
 
 /**
  * Separa o que é novo do que já está na lista. O id não serve para comparar: quem guarda as transações dá um id
- * novo a cada uma. Compara descrição, valor, data e tipo, e cada transação que já existe cobre uma só do
+ * novo a cada uma. Compara descrição (sem os espaços das pontas,
+ * como a api a grava), valor, data e tipo, e cada transação que já existe cobre uma só do
  * extrato, para que dois cafés iguais no mesmo dia não virem um.
  */
 fun montarPrevia(nomeDoArquivo: String, extrato: Extrato, existentes: List<Transacao>): EstadoDaImportacao.Previa {
@@ -46,4 +47,4 @@ fun montarPrevia(nomeDoArquivo: String, extrato: Extrato, existentes: List<Trans
     )
 }
 
-private fun Transacao.semId() = copy(id = "", categoria = null)
+private fun Transacao.semId() = copy(id = "", descricao = descricao.trim(), categoria = null)
