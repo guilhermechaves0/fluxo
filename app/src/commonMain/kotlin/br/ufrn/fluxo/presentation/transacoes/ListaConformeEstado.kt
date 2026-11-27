@@ -3,7 +3,6 @@ package br.ufrn.fluxo.presentation.transacoes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import br.ufrn.fluxo.dominio.Transacao
 
 /**
  * Escolhe o que desenhar para cada estado da lista. Sem `else`: se surgir um quinto estado, o `when`
@@ -26,11 +25,11 @@ fun ListaConformeEstado(
         is EstadoTela.Erro -> TelaErro(tela.mensagem, aoTentarDeNovo = viewModel::carregar, modifier = modifier)
 
         EstadoTela.Vazio -> ComFaixa(estado, modifier) {
-            TelaDoMes(estado, emptyList(), viewModel, largo, aoAbrir, aoAdicionar, aoImportar, it)
+            TelaDoMes(estado, viewModel, largo, aoAbrir, aoAdicionar, aoImportar, it)
         }
 
         is EstadoTela.Sucesso -> ComFaixa(estado, modifier) {
-            TelaDoMes(estado, tela.transacoes, viewModel, largo, aoAbrir, aoAdicionar, aoImportar, it)
+            TelaDoMes(estado, viewModel, largo, aoAbrir, aoAdicionar, aoImportar, it)
         }
     }
 }
@@ -47,7 +46,6 @@ private fun ComFaixa(estado: EstadoDaLista, modifier: Modifier, tela: @Composabl
 @Composable
 private fun TelaDoMes(
     estado: EstadoDaLista,
-    transacoes: List<Transacao>,
     viewModel: TransacoesViewModel,
     largo: Boolean,
     aoAbrir: (id: String) -> Unit,
@@ -56,7 +54,7 @@ private fun TelaDoMes(
     modifier: Modifier,
 ) {
     TelaTransacoes(
-        transacoes = transacoes,
+        visao = estado.visao,
         mes = estado.mes,
         filtro = estado.filtro,
         categoria = estado.categoria,

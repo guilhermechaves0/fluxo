@@ -23,6 +23,8 @@ sealed interface EstadoTela {
  * Tudo o que a tela da lista desenha: o conteúdo ([tela]), o mês mostrado e os filtros. [desatualizada] vale
  * quando a lista é a última guardada no aparelho, porque o servidor não respondeu. [aviso] é uma falha que
  * não derruba a tela, como a de salvar um lançamento: os dados continuam e a mensagem aparece por cima.
+ * [salvando] vale enquanto um lançamento está sendo gravado (o botão Salvar fica desabilitado) e [salvo] é o
+ * sinal de que a gravação terminou: a navegação o consome para fechar o formulário.
  */
 data class EstadoDaLista(
     val tela: EstadoTela,
@@ -32,7 +34,12 @@ data class EstadoDaLista(
     val categoria: String? = null,
     val desatualizada: Boolean = false,
     val aviso: String? = null,
+    val salvando: Boolean = false,
+    val salvo: Boolean = false,
 ) {
     /** As transações carregadas, ou nenhuma enquanto a lista carrega, está vazia ou falhou. */
     val transacoes: List<Transacao> get() = (tela as? EstadoTela.Sucesso)?.transacoes.orEmpty()
+
+    /** O que a tela do mês mostra, calculado aqui e não na tela. */
+    val visao: VisaoDoMes get() = VisaoDoMes.de(transacoes, mes, filtro, categoria)
 }

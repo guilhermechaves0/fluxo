@@ -17,7 +17,12 @@ private val hoje = LocalDate(2026, 9, 10)
 private fun Tela(escuro: Boolean = false, vazia: Boolean = false, largo: Boolean = false) {
     FluxoTema(escuro = escuro) {
         TelaTransacoes(
-            transacoes = if (vazia) emptyList() else transacoesDeExemplo,
+            visao = VisaoDoMes.de(
+                if (vazia) emptyList() else transacoesDeExemplo,
+                setembro,
+                FiltroTransacoes.TODAS,
+                null,
+            ),
             mes = setembro,
             filtro = FiltroTransacoes.TODAS,
             categoria = null,
