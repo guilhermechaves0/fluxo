@@ -40,7 +40,6 @@ kotlin {
             implementation(libs.material3.adaptive) // classe de largura da janela (layout em duas larguras)
             implementation(libs.compose.components.resources) // fonte Figtree em composeResources
             implementation(libs.ktor.client.core) // chama a api (DIM0547)
-            implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.lifecycle.viewmodel.compose) // ViewModel multiplataforma
@@ -48,14 +47,18 @@ kotlin {
             implementation(libs.koin.core) // as peças se montam num lugar só
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
+            implementation(libs.kotlinx.serialization.json) // DTOs da api e o formato do cache
+            implementation(libs.datastore.preferences.core) // a última lista, guardada no aparelho
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose) // seletor de arquivo do sistema
+            implementation(libs.ktor.client.okhttp) // motor HTTP do Android
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             // Dispatchers.Main no desktop (a thread do Swing): o ViewModel e o collectAsStateWithLifecycle usam.
             implementation(libs.kotlinx.coroutines.swing)
+            implementation(libs.ktor.client.cio) // motor HTTP do desktop
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
