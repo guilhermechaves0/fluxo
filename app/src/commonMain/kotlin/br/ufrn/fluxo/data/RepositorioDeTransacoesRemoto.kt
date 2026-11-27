@@ -16,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.ContentConvertException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.IOException
@@ -89,11 +90,15 @@ class RepositorioDeTransacoesRemoto(
         setBody(NovaContaDto(nomeDaConta))
     }.body<ContaDto>().id
 
-    // Exceção de biblioteca vira falha do domínio: sem rede, é SemConexao; o resto, RespostaInvalida.
+    // Exceção de biblioteca vira falha do domínio: sem rede, é SemConexao; o resto, RespostaInvalida. Nada
+    // escapa como outra exceção (o app não cai), e o cancelamento da corrotina passa sem ser tocado.
+    @Suppress("TooGenericExceptionCaught") // a última rede de segurança: nada além de FalhaNoRepositorio sai daqui
     private suspend fun <T> traduzindoFalhas(chamada: suspend () -> T): T = try {
         chamada()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: IOException) {
-        throw FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", e)
+        throw semConexao(e) // inclui a que vem ao ler o corpo da resposta
     } catch (e: ResponseException) {
         throw FalhaNoRepositorio.RespostaInvalida(descreverErro(e), e)
     } catch (e: ContentConvertException) {
@@ -102,16 +107,33 @@ class RepositorioDeTransacoesRemoto(
         throw FalhaNoRepositorio.RespostaInvalida("a resposta não é JSON", e)
     } catch (e: IllegalArgumentException) {
         // SerializationException é uma IllegalArgumentException, e uma transação com data, tipo ou valor
-        // inválido também: o JSON está bem formado, mas o conteúdo não serve.
-        throw FalhaNoRepositorio.RespostaInvalida("JSON fora do formato", e)
+        // inválido também: o JSON está bem formado, mas o conteúdo não serve. A exceção do CIO para um
+        // nome que não resolve também é uma, e essa é falta de rede.
+        throw if (e.indicaFaltaDeRede()) {
+            semConexao(
+                e,
+            )
+        } else {
+            FalhaNoRepositorio.RespostaInvalida("JSON fora do formato", e)
+        }
+    } catch (e: Exception) {
+        throw FalhaNoRepositorio.RespostaInvalida("erro inesperado: ${e.message}", e)
     }
+
+    private fun semConexao(causa: Throwable) =
+        FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", causa)
 
     // A api responde erro em application/problem+json; o campo detail diz o que houve.
     private suspend fun descreverErro(e: ResponseException): String {
         val status = e.response.status.value
-        val detalhe = runCatching {
+        // Ler o corpo do erro pode falhar (a conexão cai no meio): sem detalhe, fica só o status.
+        val detalhe = try {
             JsonDaApi.decodeFromString<ProblemaDto>(e.response.bodyAsText()).detail
-        }.getOrNull()
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
         return if (detalhe.isNullOrBlank()) "status $status" else "status $status: $detalhe"
     }
 }

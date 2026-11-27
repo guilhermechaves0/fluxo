@@ -15,6 +15,8 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.io.IOException
@@ -218,5 +220,24 @@ class RepositorioDeTransacoesRemotoTest {
         val repositorio = repositorio { throw IOException("recusada") }
         val nova = Transacao("m-1", "Livro", 100, LocalDate(2026, 9, 1), Tipo.DESPESA)
         assertFailsWith<FalhaNoRepositorio.SemConexao> { repositorio.adicionar(listOf(nova)) }
+    }
+
+    @Test
+    fun excecaoInesperadaTambemViraFalhaDoDominio() = runTest {
+        val repositorio = repositorio { throw IllegalStateException("algo que ninguém previu") }
+        assertFailsWith<FalhaNoRepositorio.RespostaInvalida> { repositorio.listar() }
+    }
+
+    @Test
+    fun cancelamentoDaCorrotinaPassaSemVirarFalha() = runTest {
+        val repositorio = repositorio { throw CancellationException("cancelada") }
+        assertFailsWith<CancellationException> { repositorio.listar() }
+    }
+
+    @Test
+    fun conexaoQueCaiAoLerOCorpoDoErroAindaViraRespostaInvalida() = runTest {
+        val repositorio = repositorio { respond(ByteReadChannel("x"), HttpStatusCode.InternalServerError) }
+        val falha = assertFailsWith<FalhaNoRepositorio.RespostaInvalida> { repositorio.listar() }
+        assertTrue(falha.message!!.startsWith("status 500"))
     }
 }

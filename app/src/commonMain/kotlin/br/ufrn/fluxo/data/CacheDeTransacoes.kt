@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import br.ufrn.fluxo.dominio.Transacao
 import kotlinx.coroutines.flow.first
+import kotlinx.io.IOException
 import kotlinx.serialization.builtins.ListSerializer
 import okio.Path.Companion.toPath
 
@@ -41,11 +42,13 @@ class CacheDeTransacoes internal constructor(private val dataStore: DataStore<Pr
 
     /** A última lista guardada, ou `null` se nunca se guardou nada (ou se o arquivo não se lê mais). */
     suspend fun ler(): List<Transacao>? {
-        val json = dataStore.data.first()[CHAVE_DA_LISTA] ?: return null
         return try {
+            val json = dataStore.data.first()[CHAVE_DA_LISTA] ?: return null
             JsonDaApi.decodeFromString(serializador, json).map { it.paraDominio() }
+        } catch (_: IOException) {
+            null // o arquivo não abre: é como se não houvesse cache
         } catch (_: IllegalArgumentException) {
-            null // arquivo de uma versão antiga ou corrompido: é como se não houvesse cache
+            null // arquivo de uma versão antiga ou corrompido: idem
         }
     }
 }
