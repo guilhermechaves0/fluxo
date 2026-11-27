@@ -40,7 +40,8 @@ class RepositorioDeTransacoesFalso(
     override suspend fun adicionar(novas: List<Transacao>) {
         delay(demora)
         falha?.let { throw it }
-        guardadas = guardadas + novas
+        // Como a api, dá um id novo a cada transação que entra.
+        guardadas = guardadas + novas.mapIndexed { i, nova -> nova.copy(id = "falso-${guardadas.size + i + 1}") }
     }
 }
 

@@ -112,22 +112,64 @@ class TransacoesViewModelTest {
     }
 
     @Test
-    fun adicionarGuardaALancamentoEVaiParaOMesDela() = runTest {
+    fun adicionarGuardaALancamentoEVaiParaOMesDelaESinalizaSalvo() = runTest {
         usarRelogioDoTeste()
         val repositorio = RepositorioDeTransacoesFalso()
         val vm = viewModel(repositorio)
-        var salvou = false
         vm.estado.test {
             skipItems(2) // Carregando, Vazio
             val rascunho = RascunhoTransacao("Livro", "60", "15/08/2026", categoria = Categoria("mercado", "Mercado"))
-            vm.adicionar(rascunho) { salvou = true }
+            vm.adicionar(rascunho)
+            assertTrue(awaitItem().salvando)
             advanceUntilIdle()
             val depois = expectMostRecentItem()
             assertEquals(Mes(2026, 8), depois.mes)
-            assertEquals("manual-1", depois.transacoes.single().id)
+            assertEquals("falso-1", depois.transacoes.single().id) // o id é o do repositório, não um contador daqui
+            assertTrue(depois.salvo)
+            assertEquals(false, depois.salvando)
+            vm.consumirSalvo()
+            assertEquals(false, awaitItem().salvo)
         }
-        assertTrue(salvou)
         assertEquals(1, repositorio.guardadas.size)
+    }
+
+    @Test
+    fun segundoToqueEnquantoGravaNaoGravaEmDobro() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso()
+        val vm = viewModel(repositorio)
+        advanceUntilIdle()
+        val rascunho = RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("mercado", "Mercado"))
+        vm.adicionar(rascunho)
+        vm.adicionar(rascunho)
+        advanceUntilIdle()
+        assertEquals(1, repositorio.guardadas.size)
+    }
+
+    @Test
+    fun cargaNovaCancelaAAnterior() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio)
+        vm.carregar()
+        vm.carregar()
+        advanceUntilIdle()
+        // A carga do init e a primeira foram canceladas antes de a lista voltar: só a última contou.
+        assertEquals(1, repositorio.chamadasDeListar)
+        assertIs<EstadoTela.Sucesso>(vm.estado.value.tela)
+    }
+
+    @Test
+    fun ohojeAcompanhaORelogioACadaCarga() = runTest {
+        usarRelogioDoTeste()
+        var dia = LocalDate(2026, 9, 27)
+        val vm = TransacoesViewModel(RepositorioDeTransacoesFalso(), Calendario { dia })
+        advanceUntilIdle()
+        assertEquals(LocalDate(2026, 9, 27), vm.estado.value.hoje)
+        dia = LocalDate(2026, 9, 28)
+        vm.carregar()
+        advanceUntilIdle()
+        assertEquals(LocalDate(2026, 9, 28), vm.estado.value.hoje)
     }
 
     @Test
@@ -156,19 +198,18 @@ class TransacoesViewModelTest {
         usarRelogioDoTeste()
         val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
         val vm = viewModel(repositorio)
-        var salvou = false
         vm.estado.test {
             skipItems(2) // Carregando, Sucesso
             repositorio.falha = FalhaNoRepositorio.SemConexao()
-            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {
-                salvou = true
-            }
+            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
+            assertTrue(awaitItem().salvando)
             val estado = awaitItem()
             // Os dados continuam; só o aviso aparece.
             assertEquals(transacoesDeExemplo.size, assertIs<EstadoTela.Sucesso>(estado.tela).transacoes.size)
             assertTrue("Sem conexão: não consegui salvar" in estado.aviso.orEmpty())
+            assertEquals(false, estado.salvo)
+            assertEquals(false, awaitItem().salvando)
         }
-        assertEquals(false, salvou)
     }
 
     @Test
@@ -179,9 +220,11 @@ class TransacoesViewModelTest {
         vm.estado.test {
             skipItems(2)
             repositorio.falha = FalhaNoRepositorio.RespostaInvalida("status 422: O valor é positivo.")
-            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {}
+            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
+            awaitItem() // salvando
             val aviso = awaitItem().aviso.orEmpty()
             assertTrue("não aceitou" in aviso && "status 422" in aviso)
+            assertEquals(false, awaitItem().salvando)
         }
     }
 
@@ -193,8 +236,10 @@ class TransacoesViewModelTest {
         vm.estado.test {
             skipItems(2)
             repositorio.falha = FalhaNoRepositorio.SemConexao()
-            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {}
+            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
+            awaitItem() // salvando
             assertTrue(awaitItem().aviso != null)
+            assertEquals(false, awaitItem().salvando)
             vm.dispensarAviso()
             assertEquals(null, awaitItem().aviso)
         }

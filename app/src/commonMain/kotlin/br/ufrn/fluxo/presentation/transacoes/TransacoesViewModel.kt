@@ -11,32 +11,45 @@ import br.ufrn.fluxo.dominio.Transacao
 import br.ufrn.fluxo.dominio.mesDoAno
 import br.ufrn.fluxo.presentation.lancamento.RascunhoTransacao
 import br.ufrn.fluxo.presentation.lancamento.paraTransacao
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+// O id de uma transação nova quem dá é o repositório (a api devolve o dela); este só ocupa o campo até lá.
+private const val ID_PROVISORIO = "novo"
+
 /**
  * Estado da lista do mês. Fica acima da navegação, então a lista, o detalhe, o formulário e a importação
  * enxergam as mesmas transações. O repositório chega pelo construtor.
+ *
+ * Cada operação roda no `viewModelScope`, que sobrevive à troca de Activity, e termina avisando pelo estado
+ * (`salvo`, `aviso`), não por um callback que prenderia a tela que o chamou.
  */
-class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, calendario: Calendario) : ViewModel() {
-    private val hoje = calendario.hoje()
-    private var proximoId = 1
+class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, private val calendario: Calendario) :
+    ViewModel() {
+    private var cargaEmCurso: Job? = null
 
     // Só o ViewModel altera o estado; a tela enxerga um StateFlow.
-    private val _estado = MutableStateFlow(EstadoDaLista(EstadoTela.Carregando, hoje.mesDoAno, hoje))
+    private val _estado =
+        MutableStateFlow(calendario.hoje().let { EstadoDaLista(EstadoTela.Carregando, it.mesDoAno, it) })
     val estado: StateFlow<EstadoDaLista> = _estado.asStateFlow()
 
     init {
         carregar()
     }
 
-    /** Busca a lista no repositório, passando por Carregando. Também é o Tentar de novo da tela de erro. */
+    /**
+     * Busca a lista no repositório, passando por Carregando. Também é o Tentar de novo da tela de erro. Uma
+     * carga nova cancela a anterior, e durante uma gravação não faz nada: a gravação relê a lista no fim.
+     */
     fun carregar() {
+        if (_estado.value.salvando) return
+        cargaEmCurso?.cancel()
         _estado.update { it.copy(tela = EstadoTela.Carregando, aviso = null) }
-        viewModelScope.launch {
+        cargaEmCurso = viewModelScope.launch {
             try {
                 publicar(repositorio.listar())
             } catch (e: FalhaNoRepositorio) {
@@ -48,55 +61,58 @@ class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, cale
     /** Fecha o aviso de falha que está por cima da tela. */
     fun dispensarAviso() = _estado.update { it.copy(aviso = null) }
 
+    /** A navegação já fechou o formulário por causa do `salvo`; o sinal volta a falso. */
+    fun consumirSalvo() = _estado.update { it.copy(salvo = false) }
+
     fun trocarMes(mes: Mes) = _estado.update { it.copy(mes = mes, categoria = null) } // cada mês tem as suas categorias
 
     fun trocarFiltro(filtro: FiltroTransacoes) = _estado.update { it.copy(filtro = filtro) }
 
     fun trocarCategoria(categoria: String?) = _estado.update { it.copy(categoria = categoria) }
 
-    /** Lança o que foi digitado no formulário e vai para o mês do lançamento. Chama [aoSalvar] se deu certo. */
-    fun adicionar(rascunho: RascunhoTransacao, aoSalvar: () -> Unit) {
-        val nova = rascunho.paraTransacao(id = "manual-$proximoId") ?: return
-        proximoId++
-        guardar(listOf(nova), aoSalvar)
+    /** Lança o que foi digitado no formulário e vai para o mês do lançamento. Sinaliza `salvo` se deu certo. */
+    fun adicionar(rascunho: RascunhoTransacao) {
+        rascunho.paraTransacao(id = ID_PROVISORIO)?.let { guardar(listOf(it)) }
     }
 
     /** Acrescenta as transações de uma importação confirmada e vai para o mês da mais recente. */
-    fun adicionarImportadas(novas: List<Transacao>, aoSalvar: () -> Unit) = guardar(novas, aoSalvar)
+    fun adicionarImportadas(novas: List<Transacao>) = guardar(novas)
 
-    private fun guardar(novas: List<Transacao>, aoSalvar: () -> Unit) {
-        _estado.update { it.copy(aviso = null) }
+    // Um toque em Salvar enquanto outro está gravando não faz nada, então nada é gravado em dobro.
+    private fun guardar(novas: List<Transacao>) {
+        if (_estado.value.salvando) return
+        cargaEmCurso?.cancel()
+        _estado.update { it.copy(salvando = true, aviso = null) }
         viewModelScope.launch {
             try {
-                repositorio.adicionar(novas)
-            } catch (e: FalhaNoRepositorio) {
-                // Não salvou: a lista e o formulário ficam como estão, e só um aviso aparece.
-                _estado.update { it.copy(aviso = avisoDeSalvar(e)) }
-                return@launch
+                salvar(novas)
+            } finally {
+                _estado.update { it.copy(salvando = false) }
             }
-            try {
-                publicar(repositorio.listar())
-            } catch (e: FalhaNoRepositorio) {
-                _estado.update { it.copy(aviso = "Salvei, mas não consegui atualizar a lista. ${mensagemDoErro(e)}") }
-            }
-            novas.maxOfOrNull { it.data }?.mesDoAno?.let { mes -> _estado.update { it.copy(mes = mes) } }
-            aoSalvar()
         }
     }
 
-    // Publica a lista que o repositório devolveu e se ela é a guardada no aparelho.
+    private suspend fun salvar(novas: List<Transacao>) {
+        try {
+            repositorio.adicionar(novas)
+        } catch (e: FalhaNoRepositorio) {
+            // Não salvou: a lista e o formulário ficam como estão, e só um aviso aparece.
+            _estado.update { it.copy(aviso = avisoDeSalvar(e)) }
+            return
+        }
+        try {
+            publicar(repositorio.listar())
+        } catch (e: FalhaNoRepositorio) {
+            _estado.update { it.copy(aviso = "Salvei, mas não consegui atualizar a lista. ${mensagemDoErro(e)}") }
+        }
+        val mes = novas.maxOfOrNull { it.data }?.mesDoAno
+        _estado.update { it.copy(mes = mes ?: it.mes, salvo = true) }
+    }
+
+    // Publica a lista que o repositório devolveu e se ela é a guardada no aparelho. O "hoje" é lido de novo
+    // a cada publicação: com o app aberto de um dia para o outro, "Hoje" e "Ontem" acompanham o relógio.
     private fun publicar(listagem: Listagem) = _estado.update {
         val tela = if (listagem.transacoes.isEmpty()) EstadoTela.Vazio else EstadoTela.Sucesso(listagem.transacoes)
-        it.copy(tela = tela, desatualizada = listagem.desatualizada)
-    }
-
-    private fun mensagemDoErro(falha: FalhaNoRepositorio): String = when (falha) {
-        is FalhaNoRepositorio.SemConexao -> "Sem conexão com o servidor. Confira a rede e tente de novo."
-        is FalhaNoRepositorio.RespostaInvalida -> "O servidor respondeu algo inesperado (${falha.message})."
-    }
-
-    private fun avisoDeSalvar(falha: FalhaNoRepositorio): String = when (falha) {
-        is FalhaNoRepositorio.SemConexao -> "Sem conexão: não consegui salvar. Seus dados continuam aqui."
-        is FalhaNoRepositorio.RespostaInvalida -> "O servidor não aceitou o lançamento (${falha.message})."
+        it.copy(tela = tela, desatualizada = listagem.desatualizada, hoje = calendario.hoje())
     }
 }

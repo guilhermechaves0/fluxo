@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -61,6 +62,20 @@ fun FluxoNavegacao(
         }
     }
 
+    // A gravação termina no ViewModel e avisa pelo estado: aqui o formulário (ou a importação) se fecha,
+    // se a pessoa ainda estiver nele, e o sinal é consumido. Assim nenhum callback fica preso a um
+    // NavController antigo se a Activity for recriada no meio da gravação.
+    LaunchedEffect(lista.salvo) {
+        if (lista.salvo) {
+            val destino = navController.currentDestination
+            if (destino?.hasRoute<ImportarExtrato>() == true) importacao.reiniciar()
+            if (destino?.hasRoute<ImportarExtrato>() == true || destino?.hasRoute<NovaTransacao>() == true) {
+                navController.popBackStack()
+            }
+            transacoes.consumirSalvo()
+        }
+    }
+
     // O aviso de falha (salvar que não deu) fica por cima de qualquer tela, sem tirar nada de lugar.
     Box(modifier) {
         NavHost(navController, startDestination = ListaDeTransacoes, modifier = Modifier.fillMaxSize()) {
@@ -82,13 +97,11 @@ fun FluxoNavegacao(
                     estado = passoDaImportacao,
                     aoEscolherArquivo = escolherArquivo,
                     aoConfirmar = {
-                        (passoDaImportacao as? EstadoDaImportacao.Previa)?.let { previa ->
-                            transacoes.adicionarImportadas(previa.novas) {
-                                importacao.reiniciar()
-                                navController.popBackStack()
-                            }
+                        (passoDaImportacao as? EstadoDaImportacao.Previa)?.let {
+                            transacoes.adicionarImportadas(it.novas)
                         }
                     },
+                    salvando = lista.salvando,
                     aoVoltar = { navController.popBackStack() },
                 )
             }
@@ -114,7 +127,8 @@ fun FluxoNavegacao(
                     rascunho = rascunho,
                     categorias = categoriasDeExemplo,
                     aoMudar = formulario::mudar,
-                    aoSalvar = { transacoes.adicionar(rascunho) { navController.popBackStack() } },
+                    aoSalvar = { transacoes.adicionar(rascunho) },
+                    salvando = lista.salvando,
                     aoVoltar = { navController.popBackStack() },
                 )
             }
