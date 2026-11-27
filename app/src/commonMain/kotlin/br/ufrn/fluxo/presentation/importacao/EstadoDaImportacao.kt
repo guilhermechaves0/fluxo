@@ -1,6 +1,6 @@
 package br.ufrn.fluxo.presentation.importacao
 
-import br.ufrn.fluxo.data.ExtratoNaApi
+import br.ufrn.fluxo.domain.Extrato
 import br.ufrn.fluxo.dominio.Transacao
 
 /** Em que passo a importação está. A tela desenha cada passo e não guarda estado. */
@@ -25,7 +25,7 @@ sealed interface EstadoDaImportacao {
 }
 
 /** Separa o que é novo do que já está na lista, comparando pelo id que a api monta do extrato. */
-fun montarPrevia(nomeDoArquivo: String, extrato: ExtratoNaApi, existentes: List<Transacao>): EstadoDaImportacao.Previa {
+fun montarPrevia(nomeDoArquivo: String, extrato: Extrato, existentes: List<Transacao>): EstadoDaImportacao.Previa {
     val ids = existentes.map { it.id }.toSet()
     val (repetidas, novas) = extrato.transacoes.partition { it.id in ids }
     return EstadoDaImportacao.Previa(

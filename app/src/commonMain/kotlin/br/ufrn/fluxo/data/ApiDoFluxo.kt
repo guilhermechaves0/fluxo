@@ -1,5 +1,8 @@
 package br.ufrn.fluxo.data
 
+import br.ufrn.fluxo.domain.Extrato
+import br.ufrn.fluxo.domain.FalhaNoRepositorio
+import br.ufrn.fluxo.domain.RepositorioDeImportacao
 import br.ufrn.fluxo.dominio.Tipo
 import br.ufrn.fluxo.dominio.Transacao
 import br.ufrn.fluxo.dominio.categoriaPeloNome
@@ -29,22 +32,23 @@ private const val TEMPO_MAXIMO_MS = 30_000L
 private val JSON = Json { ignoreUnknownKeys = true }
 
 /** Cliente da api. Recebe o HttpClient de fora para que os testes usem o MockEngine do Ktor. */
-class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: HttpClient = clientePadrao()) {
+class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: HttpClient = clientePadrao()) :
+    RepositorioDeImportacao {
     /** Envia o extrato e devolve as transações que ele geraria. A api não grava nada nesta chamada. */
-    suspend fun previaDeImportacao(nomeDoArquivo: String, conteudo: ByteArray): ExtratoNaApi {
+    override suspend fun previa(nomeDoArquivo: String, conteudo: ByteArray): Extrato {
         val resposta = enviar(nomeDoArquivo, conteudo)
-        if (!resposta.status.isSuccess()) throw FalhaNaApi(detalhe(resposta))
+        if (!resposta.status.isSuccess()) throw FalhaNoRepositorio.RespostaInvalida(detalhe(resposta))
         // SerializationException é uma IllegalArgumentException, então o catch cobre JSON fora do
         // formato e transação com dado inválido (data, tipo ou valor).
         return try {
             val corpo = JSON.decodeFromString<PreviaJson>(resposta.bodyAsText())
-            ExtratoNaApi(
+            Extrato(
                 origem = corpo.origem,
                 transacoes = corpo.transacoes.map { it.paraTransacao() },
                 ignorados = corpo.ignorados.map { it.motivo },
             )
         } catch (e: IllegalArgumentException) {
-            throw FalhaNaApi("A api respondeu algo que o app não entende.", e)
+            throw FalhaNoRepositorio.RespostaInvalida("A api respondeu algo que o app não entende.", e)
         }
     }
 
@@ -60,7 +64,7 @@ class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: Http
             },
         )
     } catch (e: IOException) {
-        throw FalhaNaApi("Não consegui falar com a api em $url. Ela está rodando?", e)
+        throw FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", e)
     }
 
     // Erros vêm como application/problem+json (RFC 9457); o texto do campo detail vai para a tela.
@@ -68,12 +72,6 @@ class ApiDoFluxo(private val url: String = URL_DA_API, private val cliente: Http
         runCatching { JSON.decodeFromString<ProblemaJson>(resposta.bodyAsText()).detail }.getOrNull()
             ?: "A api respondeu ${resposta.status.value}."
 }
-
-/** O que a api entendeu do extrato. [ignorados] traz o motivo de cada linha que ficou de fora. */
-data class ExtratoNaApi(val origem: String, val transacoes: List<Transacao>, val ignorados: List<String>)
-
-/** Erro de rede ou resposta de erro da api, com uma mensagem que pode ir para a tela. */
-class FalhaNaApi(mensagem: String, causa: Throwable? = null) : Exception(mensagem, causa)
 
 private fun clientePadrao() = HttpClient {
     install(ContentNegotiation) { json(JSON) }
