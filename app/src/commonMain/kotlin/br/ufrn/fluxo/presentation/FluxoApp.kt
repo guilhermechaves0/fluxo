@@ -17,12 +17,13 @@ import org.koin.compose.KoinApplication
  * Raiz do app no desktop e no Android. Main.kt e MainActivity só chamam esta função.
  *
  * Aplica o tema e afasta o conteúdo das barras do sistema. O estado fica nos ViewModels e a navegação em
- * [FluxoNavegacao]. [arquivoCompartilhado] é o extrato que outro app mandou pelo "Compartilhar".
+ * [FluxoNavegacao]. [pastaDeDados] é onde o cache grava os arquivos. [arquivoCompartilhado] é o extrato
+ * que outro app mandou pelo "Compartilhar".
  */
 @Composable
-fun FluxoApp(arquivoCompartilhado: ArquivoEscolhido? = null) {
+fun FluxoApp(pastaDeDados: String, arquivoCompartilhado: ArquivoEscolhido? = null) {
     // O Koin monta os repositórios e os ViewModels; tudo abaixo deste bloco os enxerga.
-    KoinApplication(application = { modules(modulosDoFluxo) }) {
+    KoinApplication(application = { modules(modulosDoFluxo(pastaDeDados)) }) {
         FluxoTema {
             Surface(Modifier.fillMaxSize()) {
                 // A janela decide o layout pela largura, não pela orientação: a partir da classe média
