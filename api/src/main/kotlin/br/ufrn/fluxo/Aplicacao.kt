@@ -17,25 +17,50 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.koin.core.module.Module
 import org.koin.ktor.plugin.Koin
+import kotlin.system.exitProcess
 
 private const val PORTA_PADRAO = 8080
+private const val CODIGO_DE_USO_INVALIDO = 2
+private const val ENDERECO_PADRAO_DO_IMPORTADOR = "localhost:9090"
 
-fun main() {
+fun main(args: Array<String>) {
+    val comando = try {
+        escolherComando(args)
+    } catch (erro: IllegalArgumentException) {
+        System.err.println(erro.message)
+        exitProcess(CODIGO_DE_USO_INVALIDO)
+    }
+    when (comando) {
+        Comando.SERVIR -> servir()
+        Comando.MIGRAR -> migrarEEncerrar(ConfigBanco.doAmbiente())
+    }
+}
+
+/**
+ * `api migrar`: aplica as migrações e termina com 0. Se o banco não responder ou uma migração falhar, a
+ * exceção sobe, o Flyway e o Hikari registram o motivo e o processo termina com 1.
+ */
+private fun migrarEEncerrar(configBanco: ConfigBanco) {
+    criarDataSource(configBanco).use { migrar(it) }
+    exitProcess(0)
+}
+
+private fun servir() {
     val porta = System.getenv("PORT")?.toIntOrNull() ?: PORTA_PADRAO
-    val urlImportador = System.getenv("FLUXO_IMPORTADOR_URL") ?: "http://localhost:9090"
+    val enderecoImportador = System.getenv("FLUXO_IMPORTADOR_ENDERECO") ?: ENDERECO_PADRAO_DO_IMPORTADOR
 
     // A engine CIO usa corrotinas e ocupa menos memória que a Netty.
     embeddedServer(CIO, port = porta, host = "0.0.0.0") {
-        modulo(urlImportador, ConfigBanco.doAmbiente())
+        modulo(enderecoImportador, ConfigBanco.doAmbiente())
     }.start(wait = true)
 }
 
 /** Produção: abre o pool de conexões, aplica as migrações e liga os casos de uso ao PostgreSQL. */
-fun Application.modulo(urlImportador: String, configBanco: ConfigBanco) {
+fun Application.modulo(enderecoImportador: String, configBanco: ConfigBanco) {
     val dataSource = criarDataSource(configBanco)
     migrar(dataSource)
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
-    configurar(modulosDaAplicacao(urlImportador, Database.connect(dataSource)))
+    configurar(modulosDaAplicacao(enderecoImportador, Database.connect(dataSource)))
 }
 
 /**
