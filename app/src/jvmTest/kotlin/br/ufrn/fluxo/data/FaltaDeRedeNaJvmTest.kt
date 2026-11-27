@@ -4,6 +4,7 @@ import br.ufrn.fluxo.domain.FalhaNoRepositorio
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import java.nio.channels.UnresolvedAddressException
 import kotlin.test.Test
@@ -24,5 +25,17 @@ class FaltaDeRedeNaJvmTest {
     fun tempoEsgotadoViraSemConexao() = runTest {
         val erro = { HttpRequestTimeoutException("http://api/contas", 1_000L) }
         assertFailsWith<FalhaNoRepositorio.SemConexao> { repositorio(erro).listar() }
+    }
+
+    @Test
+    fun importacaoComNomeQueNaoResolveViraSemConexao() = runTest {
+        val api = ApiDoFluxo("http://api", HttpClient(MockEngine { throw UnresolvedAddressException() }))
+        assertFailsWith<FalhaNoRepositorio.SemConexao> { api.previa("a.ofx", byteArrayOf(1)) }
+    }
+
+    @Test
+    fun importacaoNaoEngoleOCancelamento() = runTest {
+        val api = ApiDoFluxo("http://api", HttpClient(MockEngine { throw CancellationException("cancelada") }))
+        assertFailsWith<CancellationException> { api.previa("a.ofx", byteArrayOf(1)) }
     }
 }

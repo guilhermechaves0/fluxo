@@ -14,6 +14,7 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
 
@@ -51,9 +52,17 @@ class ApiDoFluxo(private val url: String = enderecoDaApi, private val cliente: H
                 )
             },
         )
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: IOException) {
-        throw FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", e)
+        throw semConexao(e)
+    } catch (e: IllegalArgumentException) {
+        // O CIO do desktop lança UnresolvedAddressException (uma IllegalArgumentException) quando o nome não resolve.
+        throw if (e.indicaFaltaDeRede()) semConexao(e) else e
     }
+
+    private fun semConexao(causa: Throwable) =
+        FalhaNoRepositorio.SemConexao("Não consegui falar com a api em $url. Ela está rodando?", causa)
 
     // Erros vêm como application/problem+json (RFC 9457); o texto do campo detail vai para a tela.
     private suspend fun detalhe(resposta: HttpResponse): String =
