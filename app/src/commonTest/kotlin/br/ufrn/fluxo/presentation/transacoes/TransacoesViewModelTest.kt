@@ -131,19 +131,72 @@ class TransacoesViewModelTest {
     }
 
     @Test
-    fun falhaAoGuardarViraErroESemSalvar() = runTest {
+    fun listaGuardadaNoAparelhoChegaMarcadaComoDesatualizada() = runTest {
         usarRelogioDoTeste()
-        val repositorio = RepositorioDeTransacoesFalso()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo, desatualizada = true)
+        viewModel(repositorio).estado.test {
+            skipItems(1) // Carregando
+            val estado = awaitItem()
+            assertIs<EstadoTela.Sucesso>(estado.tela)
+            assertTrue(estado.desatualizada)
+        }
+    }
+
+    @Test
+    fun listaDoServidorNaoVemMarcadaComoDesatualizada() = runTest {
+        usarRelogioDoTeste()
+        viewModel(RepositorioDeTransacoesFalso(transacoesDeExemplo)).estado.test {
+            skipItems(1)
+            assertEquals(false, awaitItem().desatualizada)
+        }
+    }
+
+    @Test
+    fun falhaAoSalvarMantemAListaNaTelaEMostraUmAviso() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
         val vm = viewModel(repositorio)
         var salvou = false
         vm.estado.test {
-            skipItems(2)
+            skipItems(2) // Carregando, Sucesso
             repositorio.falha = FalhaNoRepositorio.SemConexao()
             vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {
                 salvou = true
             }
-            assertIs<EstadoTela.Erro>(awaitItem().tela)
+            val estado = awaitItem()
+            // Os dados continuam; só o aviso aparece.
+            assertEquals(transacoesDeExemplo.size, assertIs<EstadoTela.Sucesso>(estado.tela).transacoes.size)
+            assertTrue("Sem conexão: não consegui salvar" in estado.aviso.orEmpty())
         }
         assertEquals(false, salvou)
+    }
+
+    @Test
+    fun respostaInvalidaAoSalvarTemOutroAviso() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio)
+        vm.estado.test {
+            skipItems(2)
+            repositorio.falha = FalhaNoRepositorio.RespostaInvalida("status 422: O valor é positivo.")
+            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {}
+            val aviso = awaitItem().aviso.orEmpty()
+            assertTrue("não aceitou" in aviso && "status 422" in aviso)
+        }
+    }
+
+    @Test
+    fun dispensarOAvisoLimpaAMensagem() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio)
+        vm.estado.test {
+            skipItems(2)
+            repositorio.falha = FalhaNoRepositorio.SemConexao()
+            vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A"))) {}
+            assertTrue(awaitItem().aviso != null)
+            vm.dispensarAviso()
+            assertEquals(null, awaitItem().aviso)
+        }
     }
 }

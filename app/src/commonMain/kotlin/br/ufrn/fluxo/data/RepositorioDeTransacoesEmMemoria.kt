@@ -1,5 +1,6 @@
 package br.ufrn.fluxo.data
 
+import br.ufrn.fluxo.domain.Listagem
 import br.ufrn.fluxo.domain.RepositorioDeTransacoes
 import br.ufrn.fluxo.dominio.Transacao
 
@@ -7,7 +8,7 @@ import br.ufrn.fluxo.dominio.Transacao
 class RepositorioDeTransacoesEmMemoria(iniciais: List<Transacao> = emptyList()) : RepositorioDeTransacoes {
     private var transacoes = iniciais
 
-    override suspend fun listar(): List<Transacao> = transacoes
+    override suspend fun listar(): Listagem = Listagem(transacoes)
 
     override suspend fun adicionar(novas: List<Transacao>) {
         transacoes = transacoes + novas

@@ -27,7 +27,7 @@ class ImportacaoViewModel(
             _estado.value =
                 try {
                     val extrato = importacao.previa(arquivo.nome, arquivo.conteudo)
-                    montarPrevia(arquivo.nome, extrato, transacoes.listar())
+                    montarPrevia(arquivo.nome, extrato, transacoes.listar().transacoes)
                 } catch (e: FalhaNoRepositorio) {
                     EstadoDaImportacao.Falha(e.message ?: "Não consegui ler o extrato.")
                 }

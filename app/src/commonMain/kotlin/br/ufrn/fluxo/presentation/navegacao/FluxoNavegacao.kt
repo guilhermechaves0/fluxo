@@ -1,9 +1,14 @@
 package br.ufrn.fluxo.presentation.navegacao
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -20,6 +25,7 @@ import br.ufrn.fluxo.presentation.importacao.TelaImportacao
 import br.ufrn.fluxo.presentation.importacao.rememberEscolhaDeArquivo
 import br.ufrn.fluxo.presentation.lancamento.LancamentoViewModel
 import br.ufrn.fluxo.presentation.lancamento.TelaNovaTransacao
+import br.ufrn.fluxo.presentation.transacoes.AvisoDeFalha
 import br.ufrn.fluxo.presentation.transacoes.EstadoTela
 import br.ufrn.fluxo.presentation.transacoes.ListaConformeEstado
 import br.ufrn.fluxo.presentation.transacoes.TelaCarregando
@@ -55,58 +61,69 @@ fun FluxoNavegacao(
         }
     }
 
-    NavHost(navController, startDestination = ListaDeTransacoes, modifier = modifier) {
-        composable<ListaDeTransacoes> {
-            ListaConformeEstado(
-                estado = lista,
-                viewModel = transacoes,
-                largo = largo,
-                aoAbrir = { id -> navController.navigate(DetalheDaTransacao(id)) },
-                aoAdicionar = { navController.navigate(NovaTransacao) },
-                aoImportar = {
-                    importacao.reiniciar()
-                    navController.navigate(ImportarExtrato)
-                },
-            )
-        }
-        composable<ImportarExtrato> {
-            TelaImportacao(
-                estado = passoDaImportacao,
-                aoEscolherArquivo = escolherArquivo,
-                aoConfirmar = {
-                    (passoDaImportacao as? EstadoDaImportacao.Previa)?.let { previa ->
-                        transacoes.adicionarImportadas(previa.novas) {
-                            importacao.reiniciar()
-                            navController.popBackStack()
+    // O aviso de falha (salvar que não deu) fica por cima de qualquer tela, sem tirar nada de lugar.
+    Box(modifier) {
+        NavHost(navController, startDestination = ListaDeTransacoes, modifier = Modifier.fillMaxSize()) {
+            composable<ListaDeTransacoes> {
+                ListaConformeEstado(
+                    estado = lista,
+                    viewModel = transacoes,
+                    largo = largo,
+                    aoAbrir = { id -> navController.navigate(DetalheDaTransacao(id)) },
+                    aoAdicionar = { navController.navigate(NovaTransacao) },
+                    aoImportar = {
+                        importacao.reiniciar()
+                        navController.navigate(ImportarExtrato)
+                    },
+                )
+            }
+            composable<ImportarExtrato> {
+                TelaImportacao(
+                    estado = passoDaImportacao,
+                    aoEscolherArquivo = escolherArquivo,
+                    aoConfirmar = {
+                        (passoDaImportacao as? EstadoDaImportacao.Previa)?.let { previa ->
+                            transacoes.adicionarImportadas(previa.novas) {
+                                importacao.reiniciar()
+                                navController.popBackStack()
+                            }
                         }
-                    }
-                },
-                aoVoltar = { navController.popBackStack() },
-            )
-        }
-        composable<DetalheDaTransacao>(
-            deepLinks = listOf(navDeepLink<DetalheDaTransacao>(basePath = ENDERECO_DO_DETALHE)),
-        ) { entrada ->
-            val rota = entrada.toRoute<DetalheDaTransacao>()
-            // Num deep link a partir do app fechado, a lista ainda está chegando: não dá para dizer "não encontrada".
-            if (lista.tela == EstadoTela.Carregando) {
-                TelaCarregando()
-            } else {
-                TelaDetalheTransacao(
-                    transacao = lista.transacoes.find { it.id == rota.id },
+                    },
+                    aoVoltar = { navController.popBackStack() },
+                )
+            }
+            composable<DetalheDaTransacao>(
+                deepLinks = listOf(navDeepLink<DetalheDaTransacao>(basePath = ENDERECO_DO_DETALHE)),
+            ) { entrada ->
+                val rota = entrada.toRoute<DetalheDaTransacao>()
+                // Num deep link a partir do app fechado, a lista ainda está chegando:
+                // não dá para dizer "não encontrada".
+                if (lista.tela == EstadoTela.Carregando) {
+                    TelaCarregando()
+                } else {
+                    TelaDetalheTransacao(
+                        transacao = lista.transacoes.find { it.id == rota.id },
+                        aoVoltar = { navController.popBackStack() },
+                    )
+                }
+            }
+            composable<NovaTransacao> {
+                val formulario: LancamentoViewModel = koinViewModel()
+                val rascunho by formulario.rascunho.collectAsStateWithLifecycle()
+                TelaNovaTransacao(
+                    rascunho = rascunho,
+                    categorias = categoriasDeExemplo,
+                    aoMudar = formulario::mudar,
+                    aoSalvar = { transacoes.adicionar(rascunho) { navController.popBackStack() } },
                     aoVoltar = { navController.popBackStack() },
                 )
             }
         }
-        composable<NovaTransacao> {
-            val formulario: LancamentoViewModel = koinViewModel()
-            val rascunho by formulario.rascunho.collectAsStateWithLifecycle()
-            TelaNovaTransacao(
-                rascunho = rascunho,
-                categorias = categoriasDeExemplo,
-                aoMudar = formulario::mudar,
-                aoSalvar = { transacoes.adicionar(rascunho) { navController.popBackStack() } },
-                aoVoltar = { navController.popBackStack() },
+        lista.aviso?.let { aviso ->
+            AvisoDeFalha(
+                aviso,
+                aoFechar = transacoes::dispensarAviso,
+                Modifier.align(Alignment.BottomCenter).padding(16.dp),
             )
         }
     }

@@ -19,13 +19,19 @@ sealed interface EstadoTela {
     data class Erro(val mensagem: String) : EstadoTela
 }
 
-/** Tudo o que a tela da lista desenha: o conteúdo ([tela]), o mês mostrado e os filtros. */
+/**
+ * Tudo o que a tela da lista desenha: o conteúdo ([tela]), o mês mostrado e os filtros. [desatualizada] vale
+ * quando a lista é a última guardada no aparelho, porque o servidor não respondeu. [aviso] é uma falha que
+ * não derruba a tela, como a de salvar um lançamento: os dados continuam e a mensagem aparece por cima.
+ */
 data class EstadoDaLista(
     val tela: EstadoTela,
     val mes: Mes,
     val hoje: LocalDate,
     val filtro: FiltroTransacoes = FiltroTransacoes.TODAS,
     val categoria: String? = null,
+    val desatualizada: Boolean = false,
+    val aviso: String? = null,
 ) {
     /** As transações carregadas, ou nenhuma enquanto a lista carrega, está vazia ou falhou. */
     val transacoes: List<Transacao> get() = (tela as? EstadoTela.Sucesso)?.transacoes.orEmpty()

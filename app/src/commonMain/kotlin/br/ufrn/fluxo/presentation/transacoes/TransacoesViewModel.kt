@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.ufrn.fluxo.domain.Calendario
 import br.ufrn.fluxo.domain.FalhaNoRepositorio
+import br.ufrn.fluxo.domain.Listagem
 import br.ufrn.fluxo.domain.RepositorioDeTransacoes
 import br.ufrn.fluxo.dominio.Mes
 import br.ufrn.fluxo.dominio.Transacao
@@ -34,9 +35,18 @@ class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, cale
 
     /** Busca a lista no repositório, passando por Carregando. Também é o Tentar de novo da tela de erro. */
     fun carregar() {
-        _estado.update { it.copy(tela = EstadoTela.Carregando) }
-        viewModelScope.launch { atualizar { } }
+        _estado.update { it.copy(tela = EstadoTela.Carregando, aviso = null) }
+        viewModelScope.launch {
+            try {
+                publicar(repositorio.listar())
+            } catch (e: FalhaNoRepositorio) {
+                _estado.update { it.copy(tela = EstadoTela.Erro(mensagemDoErro(e))) }
+            }
+        }
     }
+
+    /** Fecha o aviso de falha que está por cima da tela. */
+    fun dispensarAviso() = _estado.update { it.copy(aviso = null) }
 
     fun trocarMes(mes: Mes) = _estado.update { it.copy(mes = mes, categoria = null) } // cada mês tem as suas categorias
 
@@ -55,29 +65,38 @@ class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, cale
     fun adicionarImportadas(novas: List<Transacao>, aoSalvar: () -> Unit) = guardar(novas, aoSalvar)
 
     private fun guardar(novas: List<Transacao>, aoSalvar: () -> Unit) {
+        _estado.update { it.copy(aviso = null) }
         viewModelScope.launch {
-            val mes = novas.maxOfOrNull { it.data }?.mesDoAno
-            atualizar(antes = { repositorio.adicionar(novas) }) {
-                mes?.let { m -> _estado.update { it.copy(mes = m) } }
-                aoSalvar()
+            try {
+                repositorio.adicionar(novas)
+            } catch (e: FalhaNoRepositorio) {
+                // Não salvou: a lista e o formulário ficam como estão, e só um aviso aparece.
+                _estado.update { it.copy(aviso = avisoDeSalvar(e)) }
+                return@launch
             }
+            try {
+                publicar(repositorio.listar())
+            } catch (e: FalhaNoRepositorio) {
+                _estado.update { it.copy(aviso = "Salvei, mas não consegui atualizar a lista. ${mensagemDoErro(e)}") }
+            }
+            novas.maxOfOrNull { it.data }?.mesDoAno?.let { mes -> _estado.update { it.copy(mes = mes) } }
+            aoSalvar()
         }
     }
 
-    // Executa [antes], relê a lista e publica o resultado. Qualquer falha do repositório vira a tela de erro.
-    private suspend fun atualizar(antes: suspend () -> Unit = {}, depois: () -> Unit) {
-        try {
-            antes()
-            val lista = repositorio.listar()
-            _estado.update { it.copy(tela = if (lista.isEmpty()) EstadoTela.Vazio else EstadoTela.Sucesso(lista)) }
-            depois()
-        } catch (e: FalhaNoRepositorio) {
-            _estado.update { it.copy(tela = EstadoTela.Erro(mensagemDoErro(e))) }
-        }
+    // Publica a lista que o repositório devolveu e se ela é a guardada no aparelho.
+    private fun publicar(listagem: Listagem) = _estado.update {
+        val tela = if (listagem.transacoes.isEmpty()) EstadoTela.Vazio else EstadoTela.Sucesso(listagem.transacoes)
+        it.copy(tela = tela, desatualizada = listagem.desatualizada)
     }
 
     private fun mensagemDoErro(falha: FalhaNoRepositorio): String = when (falha) {
         is FalhaNoRepositorio.SemConexao -> "Sem conexão com o servidor. Confira a rede e tente de novo."
         is FalhaNoRepositorio.RespostaInvalida -> "O servidor respondeu algo inesperado (${falha.message})."
+    }
+
+    private fun avisoDeSalvar(falha: FalhaNoRepositorio): String = when (falha) {
+        is FalhaNoRepositorio.SemConexao -> "Sem conexão: não consegui salvar. Seus dados continuam aqui."
+        is FalhaNoRepositorio.RespostaInvalida -> "O servidor não aceitou o lançamento (${falha.message})."
     }
 }

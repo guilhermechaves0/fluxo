@@ -7,9 +7,15 @@ import kotlinx.datetime.LocalDate
 // interfaces; quem as implementa (memória, rede, banco local) é escolhido na hora de montar o app.
 // Todas as falhas saem como [FalhaNoRepositorio].
 
+/**
+ * O que [RepositorioDeTransacoes.listar] devolve. [desatualizada] vale quando o servidor não respondeu
+ * e a lista é a última guardada no aparelho.
+ */
+data class Listagem(val transacoes: List<Transacao>, val desatualizada: Boolean = false)
+
 /** De onde vêm as transações e para onde vão as novas. */
 interface RepositorioDeTransacoes {
-    suspend fun listar(): List<Transacao>
+    suspend fun listar(): Listagem
 
     suspend fun adicionar(novas: List<Transacao>)
 }
