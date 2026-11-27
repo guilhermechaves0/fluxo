@@ -15,3 +15,12 @@ internal fun avisoDeSalvar(falha: FalhaNoRepositorio): String = when (falha) {
     is FalhaNoRepositorio.SemConexao -> "Sem conexão: não consegui salvar. Seus dados continuam aqui."
     is FalhaNoRepositorio.RespostaInvalida -> "O servidor não aceitou o lançamento (${falha.message})."
 }
+
+/** Quando a gravação de uma importação falhou no meio: o que já entrou ficou na api. */
+internal fun avisoDeImportar(falha: FalhaNoRepositorio): String {
+    val motivo = when (falha) {
+        is FalhaNoRepositorio.SemConexao -> "Sem conexão com o servidor"
+        is FalhaNoRepositorio.RespostaInvalida -> "O servidor não aceitou tudo (${falha.message})"
+    }
+    return "$motivo. Algumas transações podem ter sido gravadas: escolha o arquivo de novo para ver o que falta."
+}

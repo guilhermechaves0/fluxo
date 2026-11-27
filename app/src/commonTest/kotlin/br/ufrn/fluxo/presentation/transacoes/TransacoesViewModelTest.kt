@@ -21,6 +21,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 // O ViewModel observado como um Flow, com o Turbine: cada awaitItem() é o próximo estado emitido, na ordem,
@@ -125,10 +126,10 @@ class TransacoesViewModelTest {
             val depois = expectMostRecentItem()
             assertEquals(Mes(2026, 8), depois.mes)
             assertEquals("falso-1", depois.transacoes.single().id) // o id é o do repositório, não um contador daqui
-            assertTrue(depois.salvo)
+            assertEquals(OrigemDoSalvo.FORMULARIO, depois.salvo)
             assertEquals(false, depois.salvando)
             vm.consumirSalvo()
-            assertEquals(false, awaitItem().salvo)
+            assertNull(awaitItem().salvo)
         }
         assertEquals(1, repositorio.guardadas.size)
     }
@@ -207,7 +208,8 @@ class TransacoesViewModelTest {
             // Os dados continuam; só o aviso aparece.
             assertEquals(transacoesDeExemplo.size, assertIs<EstadoTela.Sucesso>(estado.tela).transacoes.size)
             assertTrue("Sem conexão: não consegui salvar" in estado.aviso.orEmpty())
-            assertEquals(false, estado.salvo)
+            assertNull(estado.salvo)
+            assertEquals(false, estado.gravacaoParcial)
             assertEquals(false, awaitItem().salvando)
         }
     }
@@ -234,6 +236,35 @@ class TransacoesViewModelTest {
         vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
         advanceUntilIdle()
         assertIs<EstadoTela.Sucesso>(vm.estado.value.tela)
+    }
+
+    @Test
+    fun gravacaoDaImportacaoSinalizaAOrigemImportacao() = runTest {
+        usarRelogioDoTeste()
+        val vm = viewModel(RepositorioDeTransacoesFalso())
+        advanceUntilIdle()
+        vm.adicionarImportadas(listOf(transacoesDeExemplo.first()))
+        advanceUntilIdle()
+        assertEquals(OrigemDoSalvo.IMPORTACAO, vm.estado.value.salvo)
+        vm.consumirSalvo()
+        assertNull(vm.estado.value.salvo)
+    }
+
+    @Test
+    fun gravacaoDaImportacaoQueFalhaAvisaQueAlgumasPodemTerEntradoEPedeParaRecomecar() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio)
+        advanceUntilIdle()
+        repositorio.falha = FalhaNoRepositorio.SemConexao()
+        vm.adicionarImportadas(listOf(transacoesDeExemplo.first()))
+        advanceUntilIdle()
+        val estado = vm.estado.value
+        assertTrue(estado.gravacaoParcial)
+        assertNull(estado.salvo)
+        assertTrue("podem ter sido gravadas" in estado.aviso.orEmpty() && "de novo" in estado.aviso.orEmpty())
+        vm.consumirSalvo()
+        assertEquals(false, vm.estado.value.gravacaoParcial)
     }
 
     @Test

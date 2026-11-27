@@ -29,6 +29,7 @@ import br.ufrn.fluxo.presentation.lancamento.TelaNovaTransacao
 import br.ufrn.fluxo.presentation.transacoes.AvisoDeFalha
 import br.ufrn.fluxo.presentation.transacoes.EstadoTela
 import br.ufrn.fluxo.presentation.transacoes.ListaConformeEstado
+import br.ufrn.fluxo.presentation.transacoes.OrigemDoSalvo
 import br.ufrn.fluxo.presentation.transacoes.TelaCarregando
 import br.ufrn.fluxo.presentation.transacoes.TransacoesViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -62,18 +63,18 @@ fun FluxoNavegacao(
         }
     }
 
-    // A gravação termina no ViewModel e avisa pelo estado: aqui o formulário (ou a importação) se fecha,
-    // se a pessoa ainda estiver nele, e o sinal é consumido. Assim nenhum callback fica preso a um
+    // A gravação termina no ViewModel e avisa pelo estado, com a origem dela: aqui se fecha só a tela de quem
+    // gravou (o formulário ou a importação), se a pessoa ainda estiver nela, e o sinal é consumido. Uma gravação
+    // da importação que falhou no meio faz a importação recomeçar. Assim nenhum callback fica preso a um
     // NavController antigo se a Activity for recriada no meio da gravação.
-    LaunchedEffect(lista.salvo) {
-        if (lista.salvo) {
-            val destino = navController.currentDestination
-            if (destino?.hasRoute<ImportarExtrato>() == true) importacao.reiniciar()
-            if (destino?.hasRoute<ImportarExtrato>() == true || destino?.hasRoute<NovaTransacao>() == true) {
-                navController.popBackStack()
-            }
-            transacoes.consumirSalvo()
-        }
+    LaunchedEffect(lista.salvo, lista.gravacaoParcial) {
+        val destino = navController.currentDestination
+        val naImportacao = destino?.hasRoute<ImportarExtrato>() == true
+        val noFormulario = destino?.hasRoute<NovaTransacao>() == true
+        if (naImportacao && (lista.gravacaoParcial || lista.salvo == OrigemDoSalvo.IMPORTACAO)) importacao.reiniciar()
+        if (naImportacao && lista.salvo == OrigemDoSalvo.IMPORTACAO) navController.popBackStack()
+        if (noFormulario && lista.salvo == OrigemDoSalvo.FORMULARIO) navController.popBackStack()
+        if (lista.salvo != null || lista.gravacaoParcial) transacoes.consumirSalvo()
     }
 
     // O aviso de falha (salvar que não deu) fica por cima de qualquer tela, sem tirar nada de lugar.

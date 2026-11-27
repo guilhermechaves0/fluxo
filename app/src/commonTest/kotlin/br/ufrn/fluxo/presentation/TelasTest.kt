@@ -25,6 +25,10 @@ import androidx.navigation.NavUri
 import br.ufrn.fluxo.data.ApiDoFluxo
 import br.ufrn.fluxo.data.RepositorioDeTransacoesEmMemoria
 import br.ufrn.fluxo.data.transacoesDeExemplo
+import br.ufrn.fluxo.domain.FalhaNoRepositorio
+import br.ufrn.fluxo.domain.Listagem
+import br.ufrn.fluxo.domain.RepositorioDeTransacoes
+import br.ufrn.fluxo.dominio.Transacao
 import br.ufrn.fluxo.presentation.importacao.ArquivoEscolhido
 import br.ufrn.fluxo.presentation.importacao.EstadoDaImportacao
 import br.ufrn.fluxo.presentation.importacao.TelaImportacao
@@ -227,6 +231,39 @@ class TelasTest {
         onNodeWithText("Importar 1 lançamento").performClick()
         onNodeWithText("CONTA DE LUZ").assertIsDisplayed()
         onNodeWithText("Saíram R\$ 2.072,05", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun gravacaoDaImportacaoQueFalhaVoltaAoInicioEAvisaQueAlgumasPodemTerEntrado() = runComposeUiTest {
+        val previa =
+            """{"formato":"CSV","origem":"Banco do Brasil","transacoes":[{"id":"imp-bancodobrasil-1",""" +
+                """"descricao":"CONTA DE LUZ","valorCentavos":18990,"data":"2026-09-20","tipo":"DESPESA"}],"ignorados":[]}"""
+        val api = ApiDoFluxo(
+            url = "http://api",
+            cliente = HttpClient(
+                MockEngine {
+                    respond(previa, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                },
+            ),
+        )
+        val semGravar = object : RepositorioDeTransacoes {
+            override suspend fun listar() = Listagem(transacoesDeExemplo)
+
+            override suspend fun adicionar(novas: List<Transacao>) = throw FalhaNoRepositorio.SemConexao()
+        }
+        abrirAppDeTeste(
+            transacoes = semGravar,
+            importacao = api,
+            arquivoCompartilhado = ArquivoEscolhido("extrato-bb.csv", "Data;Valor".encodeToByteArray()),
+        ) { navegacao = it }
+        waitUntil(timeoutMillis = TEMPO_DA_API_MS) {
+            onAllNodesWithText("Importar 1 lançamento").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("Importar 1 lançamento").performClick()
+        waitUntil(timeoutMillis = TEMPO_DA_API_MS) {
+            onAllNodesWithText("Escolher arquivo").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("podem ter sido gravadas", substring = true).assertIsDisplayed()
     }
 
     @Test
