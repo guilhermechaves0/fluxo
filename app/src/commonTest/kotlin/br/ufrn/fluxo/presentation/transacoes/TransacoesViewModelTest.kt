@@ -213,6 +213,30 @@ class TransacoesViewModelTest {
     }
 
     @Test
+    fun gravacaoQueFalhaComACargaInicialEmCursoNaoDeixaATelaEmCarregando() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio) // a carga inicial ainda roda quando a gravação começa
+        repositorio.falha = FalhaNoRepositorio.SemConexao()
+        vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
+        advanceUntilIdle()
+        val estado = vm.estado.value
+        assertIs<EstadoTela.Erro>(estado.tela) // nunca Carregando
+        assertEquals(false, estado.salvando)
+        assertTrue("não consegui salvar" in estado.aviso.orEmpty())
+    }
+
+    @Test
+    fun gravacaoComACargaInicialEmCursoTerminaEmSucesso() = runTest {
+        usarRelogioDoTeste()
+        val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)
+        val vm = viewModel(repositorio)
+        vm.adicionar(RascunhoTransacao("Livro", "60", "15/09/2026", categoria = Categoria("a", "A")))
+        advanceUntilIdle()
+        assertIs<EstadoTela.Sucesso>(vm.estado.value.tela)
+    }
+
+    @Test
     fun respostaInvalidaAoSalvarTemOutroAviso() = runTest {
         usarRelogioDoTeste()
         val repositorio = RepositorioDeTransacoesFalso(transacoesDeExemplo)

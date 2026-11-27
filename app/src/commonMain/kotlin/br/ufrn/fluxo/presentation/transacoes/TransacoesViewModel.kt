@@ -89,6 +89,13 @@ class TransacoesViewModel(private val repositorio: RepositorioDeTransacoes, priv
             } finally {
                 _estado.update { it.copy(salvando = false) }
             }
+            // Gravar cancela a carga em curso. Se era a inicial e a gravação (ou a releitura) falhou, ninguém
+            // publicou outra tela e o spinner ficaria para sempre: carrega de novo, sem perder o aviso.
+            if (_estado.value.tela == EstadoTela.Carregando) {
+                val aviso = _estado.value.aviso
+                carregar()
+                _estado.update { it.copy(aviso = aviso) }
+            }
         }
     }
 
