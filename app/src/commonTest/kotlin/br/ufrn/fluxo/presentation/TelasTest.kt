@@ -22,14 +22,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigation.NavHostController
 import androidx.navigation.NavUri
-import androidx.navigation.compose.rememberNavController
 import br.ufrn.fluxo.data.ApiDoFluxo
+import br.ufrn.fluxo.data.RepositorioDeTransacoesEmMemoria
 import br.ufrn.fluxo.data.transacoesDeExemplo
 import br.ufrn.fluxo.presentation.importacao.ArquivoEscolhido
 import br.ufrn.fluxo.presentation.importacao.EstadoDaImportacao
 import br.ufrn.fluxo.presentation.importacao.TelaImportacao
 import br.ufrn.fluxo.presentation.navegacao.DetalheDaTransacao
-import br.ufrn.fluxo.presentation.navegacao.FluxoNavegacao
 import br.ufrn.fluxo.presentation.theme.FluxoTema
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -37,29 +36,24 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.datetime.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.resetMain
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
 // Testes de interface: montam o app, agem como o usuário e conferem a árvore de semântica, a
 // mesma que o TalkBack usa. Os elementos são achados pelo texto visível ou pela descrição.
 // Rodam no alvo desktop, com ./gradlew :app:jvmTest.
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class TelasTest {
     private lateinit var navegacao: NavHostController
 
-    private fun ComposeUiTest.abrirApp() {
-        setContent {
-            navegacao = rememberNavController()
-            FluxoTema {
-                FluxoNavegacao(
-                    navController = navegacao,
-                    transacoesIniciais = transacoesDeExemplo,
-                    hoje = { LocalDate(2026, 9, 27) },
-                )
-            }
-        }
-    }
+    @AfterTest
+    fun restaurarMain() = Dispatchers.resetMain()
+
+    private fun ComposeUiTest.abrirApp() = abrirAppDeTeste { navegacao = it }
 
     private fun ComposeUiTest.abrirFormulario() {
         abrirApp()
@@ -222,18 +216,10 @@ class TelasTest {
                     },
                 ),
             )
-        setContent {
-            navegacao = rememberNavController()
-            FluxoTema {
-                FluxoNavegacao(
-                    navController = navegacao,
-                    transacoesIniciais = transacoesDeExemplo,
-                    hoje = { LocalDate(2026, 9, 27) },
-                    api = api,
-                    arquivoCompartilhado = ArquivoEscolhido("extrato-bb.csv", "Data;Valor".encodeToByteArray()),
-                )
-            }
-        }
+        abrirAppDeTeste(
+            importacao = api,
+            arquivoCompartilhado = ArquivoEscolhido("extrato-bb.csv", "Data;Valor".encodeToByteArray()),
+        ) { navegacao = it }
         waitUntil(timeoutMillis = TEMPO_DA_API_MS) {
             onAllNodesWithText("Importar 1 lançamento").fetchSemanticsNodes().isNotEmpty()
         }
@@ -289,17 +275,7 @@ class TelasTest {
 
     @Test
     fun janelaLargaMostraOPainelDoMesAoLadoDaLista() = runComposeUiTest {
-        setContent {
-            navegacao = rememberNavController()
-            FluxoTema {
-                FluxoNavegacao(
-                    navController = navegacao,
-                    transacoesIniciais = transacoesDeExemplo,
-                    hoje = { LocalDate(2026, 9, 27) },
-                    largo = true,
-                )
-            }
-        }
+        abrirAppDeTeste(largo = true) { navegacao = it }
         // A linha do painel junta nome, valor e percentual; o percentual só existe no painel.
         onNode(hasText("Moradia") and hasText("80%")).assertIsDisplayed()
         onNodeWithText("Padaria").assertIsDisplayed()
@@ -310,7 +286,7 @@ class TelasTest {
 
     @Test
     fun appComecaVazioESemTransacoesDeExemplo() = runComposeUiTest {
-        setContent { FluxoTema { FluxoNavegacao(hoje = { LocalDate(2026, 9, 27) }) } }
+        abrirAppDeTeste(transacoes = RepositorioDeTransacoesEmMemoria())
         onNodeWithText("Nada entrou nem saiu em setembro de 2026.").assertIsDisplayed()
         onNodeWithText("Nenhuma transação em setembro de 2026", substring = true).assertIsDisplayed()
         onNodeWithText("Aluguel").assertDoesNotExist()

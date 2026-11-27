@@ -1,7 +1,7 @@
 package br.ufrn.fluxo.presentation.importacao
 
-import br.ufrn.fluxo.data.ExtratoNaApi
 import br.ufrn.fluxo.data.transacoesDeExemplo
+import br.ufrn.fluxo.domain.Extrato
 import br.ufrn.fluxo.dominio.Tipo
 import br.ufrn.fluxo.dominio.Transacao
 import kotlinx.datetime.LocalDate
@@ -16,7 +16,7 @@ class ImportacaoTest {
     fun oQueJaEstaNaListaNaoEntraDeNovo() {
         val existentes = transacoesDeExemplo + transacao("imp-nubank-1", 5)
         val extrato =
-            ExtratoNaApi("Nubank", listOf(transacao("imp-nubank-1", 5), transacao("imp-nubank-2", 7)), emptyList())
+            Extrato("Nubank", listOf(transacao("imp-nubank-1", 5), transacao("imp-nubank-2", 7)), emptyList())
         val previa = montarPrevia("extrato.ofx", extrato, existentes)
         assertEquals(listOf("imp-nubank-2"), previa.novas.map { it.id })
         assertEquals(1, previa.repetidas)
