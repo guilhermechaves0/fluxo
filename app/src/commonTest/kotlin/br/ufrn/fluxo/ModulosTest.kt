@@ -5,6 +5,7 @@ import br.ufrn.fluxo.data.RepositorioDeTransacoesEmMemoria
 import br.ufrn.fluxo.data.configurarParaAApi
 import br.ufrn.fluxo.domain.FalhaNoRepositorio
 import br.ufrn.fluxo.domain.RepositorioDeTransacoes
+import br.ufrn.fluxo.dubles.apagarPastasDeTeste
 import br.ufrn.fluxo.dubles.pastaDeTeste
 import br.ufrn.fluxo.presentation.importacao.ImportacaoViewModel
 import br.ufrn.fluxo.presentation.lancamento.LancamentoViewModel
@@ -44,7 +45,10 @@ class ModulosTest {
     fun trocarMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @AfterTest
-    fun restaurarMain() = Dispatchers.resetMain()
+    fun restaurarMain() {
+        Dispatchers.resetMain()
+        apagarPastasDeTeste()
+    }
 
     private val pastaTemporaria = SystemTemporaryDirectory.toString()
 

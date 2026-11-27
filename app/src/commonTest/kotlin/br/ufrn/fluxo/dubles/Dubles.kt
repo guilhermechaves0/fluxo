@@ -51,9 +51,23 @@ object ImportacaoSemUso : RepositorioDeImportacao {
         error("Este teste não deveria importar.")
 }
 
+private val pastasCriadas = mutableListOf<Path>()
+
 /** Uma pasta nova e vazia no diretório temporário, para o cache de um teste gravar o arquivo. */
 fun pastaDeTeste(): String {
     val pasta = Path(SystemTemporaryDirectory, "fluxo-teste-${Random.nextLong().toULong()}")
     SystemFileSystem.createDirectories(pasta)
+    pastasCriadas += pasta
     return pasta.toString()
+}
+
+/** Apaga as pastas que [pastaDeTeste] criou, com o que o DataStore gravou dentro. Chamar ao fim de cada teste. */
+fun apagarPastasDeTeste() {
+    pastasCriadas.forEach { pasta ->
+        if (SystemFileSystem.exists(pasta)) {
+            SystemFileSystem.list(pasta).forEach { SystemFileSystem.delete(it, mustExist = false) }
+            SystemFileSystem.delete(pasta, mustExist = false)
+        }
+    }
+    pastasCriadas.clear()
 }

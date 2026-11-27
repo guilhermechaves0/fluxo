@@ -26,7 +26,7 @@ import org.koin.dsl.module
  */
 fun moduloDeDados(pastaDeDados: String) = module {
     single { criarClienteHttp() }
-    single { CacheDeTransacoes(pastaDeDados) }
+    single { CacheDeTransacoes(pastaDeDados, enderecoDaApi) }
     single<RepositorioDeTransacoes> {
         RepositorioDeTransacoesComCache(RepositorioDeTransacoesRemoto(get(), enderecoDaApi), get())
     }
