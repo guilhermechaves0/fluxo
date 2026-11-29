@@ -23,7 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -31,11 +30,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import br.ufrn.fluxo.dominio.Mes
-import br.ufrn.fluxo.dominio.Tipo
 import br.ufrn.fluxo.dominio.Transacao
-import br.ufrn.fluxo.dominio.doMes
 import br.ufrn.fluxo.dominio.formatarMes
-import br.ufrn.fluxo.dominio.porTipo
 import kotlinx.datetime.LocalDate
 
 private val LARGURA_DO_PAINEL = 360.dp
@@ -47,11 +43,11 @@ private val FOLHA = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
  *
  * Na janela estreita, tudo fica numa coluna, e a lista sobe como uma folha por cima do fundo. Na janela
  * larga ([largo]), o resumo do mês vira um painel à esquerda, com a legenda completa, e os dias ficam à
- * direita. A tela não guarda estado: recebe as transações, o mês e os filtros e avisa pelos callbacks.
+ * direita. A tela não guarda estado: recebe a [visao] do mês já calculada, o mês e os filtros e avisa pelos callbacks.
  */
 @Composable
 fun TelaTransacoes(
-    transacoes: List<Transacao>,
+    visao: VisaoDoMes,
     mes: Mes,
     filtro: FiltroTransacoes,
     categoria: String?,
@@ -65,11 +61,7 @@ fun TelaTransacoes(
     largo: Boolean = false,
     aoImportar: () -> Unit = {},
 ) {
-    val doMes = remember(transacoes, mes) { transacoes.doMes(mes) }
-    val fatias = remember(doMes) { doMes.fatiasDeGasto() }
-    val visiveis = remember(doMes, filtro, categoria) { doMes.porTipo(filtro.tipo).daCategoria(categoria) }
-    val gasto = doMes.filter { it.tipo == Tipo.DESPESA }.sumOf { it.valorCentavos }
-    val entrada = doMes.filter { it.tipo == Tipo.RECEITA }.sumOf { it.valorCentavos }
+    val fatias = visao.fatias
 
     Scaffold(
         modifier = modifier,
@@ -79,14 +71,14 @@ fun TelaTransacoes(
         val resumo: @Composable ColumnScope.() -> Unit = {
             CabecalhoDoMes(mes, aoTrocarMes, aoImportar, comImportar = !largo)
             Spacer(Modifier.height(12.dp))
-            FraseDoMes(gasto, entrada, mes)
+            FraseDoMes(visao.gasto, visao.entrada, mes)
             if (fatias.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 BarraDeCategorias(fatias, categoria)
             }
         }
         val lista: @Composable () -> Unit = {
-            ListaDoMes(visiveis, filtro, categoria, mes, hoje, aoTrocarFiltro, aoAbrir)
+            ListaDoMes(visao.visiveis, filtro, categoria, mes, hoje, aoTrocarFiltro, aoAbrir)
         }
         if (largo) {
             Row(Modifier.fillMaxSize().padding(espacamento)) {

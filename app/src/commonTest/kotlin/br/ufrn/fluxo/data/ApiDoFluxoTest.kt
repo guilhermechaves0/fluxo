@@ -1,5 +1,6 @@
 package br.ufrn.fluxo.data
 
+import br.ufrn.fluxo.domain.FalhaNoRepositorio
 import br.ufrn.fluxo.dominio.Tipo
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -34,7 +35,7 @@ class ApiDoFluxoTest {
             """{"formato":"OFX","origem":"Nubank","transacoes":[{"id":"imp-nubank-1","descricao":"PADARIA",""" +
                 """"valorCentavos":4590,"data":"2026-09-06","tipo":"DESPESA","categoria":"Restaurantes"}],""" +
                 """"ignorados":[{"posicao":3,"motivo":"x"}]}"""
-        val extrato = api(HttpStatusCode.OK, corpo).previaDeImportacao("extrato.ofx", byteArrayOf(1))
+        val extrato = api(HttpStatusCode.OK, corpo).previa("extrato.ofx", byteArrayOf(1))
         assertEquals("Nubank", extrato.origem)
         assertEquals(Tipo.DESPESA, extrato.transacoes.single().tipo)
         assertEquals("restaurantes", extrato.transacoes.single().categoria?.id)
@@ -45,9 +46,9 @@ class ApiDoFluxoTest {
     fun erroDaApiLevaODetalheParaATela() = runTest {
         val corpo = """{"type":"x","title":"Extrato não reconhecido","status":422,"detail":"cabeçalho sem data"}"""
         val falha =
-            assertFailsWith<FalhaNaApi> {
+            assertFailsWith<FalhaNoRepositorio.RespostaInvalida> {
                 api(HttpStatusCode.UnprocessableEntity, corpo, "application/problem+json")
-                    .previaDeImportacao("a.csv", byteArrayOf(1))
+                    .previa("a.csv", byteArrayOf(1))
             }
         assertEquals("cabeçalho sem data", falha.message)
     }
@@ -55,7 +56,7 @@ class ApiDoFluxoTest {
     @Test
     fun apiForaDoArDizOndeProcurou() = runTest {
         val foraDoAr = ApiDoFluxo("http://api", HttpClient(MockEngine { throw IOException("recusada") }))
-        val falha = assertFailsWith<FalhaNaApi> { foraDoAr.previaDeImportacao("a.ofx", byteArrayOf(1)) }
+        val falha = assertFailsWith<FalhaNoRepositorio.SemConexao> { foraDoAr.previa("a.ofx", byteArrayOf(1)) }
         assertTrue(falha.message!!.contains("http://api"))
     }
 }

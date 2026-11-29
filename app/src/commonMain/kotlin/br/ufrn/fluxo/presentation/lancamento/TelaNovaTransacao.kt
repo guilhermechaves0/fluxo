@@ -24,7 +24,8 @@ import br.ufrn.fluxo.dominio.Tipo
  * Formulário de lançamento manual.
  *
  * A tela não guarda estado: recebe o rascunho e devolve cada alteração por [aoMudar]. O botão
- * Salvar só fica habilitado quando o rascunho vira uma transação válida.
+ * Salvar só fica habilitado quando o rascunho vira uma transação válida e nenhuma gravação está em curso
+ * ([salvando]).
  */
 @Composable
 fun TelaNovaTransacao(
@@ -34,6 +35,7 @@ fun TelaNovaTransacao(
     aoSalvar: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    salvando: Boolean = false,
 ) {
     val erros = rascunho.erros()
 
@@ -80,7 +82,7 @@ fun TelaNovaTransacao(
                 aoSelecionar = { aoMudar(rascunho.copy(categoria = it)) },
             )
         }
-        Button(onClick = aoSalvar, enabled = rascunho.podeSalvar, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = aoSalvar, enabled = rascunho.podeSalvar && !salvando, modifier = Modifier.fillMaxWidth()) {
             Text("Salvar")
         }
     }

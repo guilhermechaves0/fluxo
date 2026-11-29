@@ -39,6 +39,7 @@ fun TelaImportacao(
     aoConfirmar: () -> Unit,
     aoVoltar: () -> Unit,
     modifier: Modifier = Modifier,
+    salvando: Boolean = false,
 ) {
     Column(
         modifier
@@ -55,7 +56,7 @@ fun TelaImportacao(
         when (estado) {
             EstadoDaImportacao.Inicial -> PassoInicial(aoEscolherArquivo)
             is EstadoDaImportacao.Lendo -> PassoLendo(estado)
-            is EstadoDaImportacao.Previa -> PassoPrevia(estado, aoConfirmar, aoEscolherArquivo)
+            is EstadoDaImportacao.Previa -> PassoPrevia(estado, aoConfirmar, aoEscolherArquivo, salvando)
             is EstadoDaImportacao.Falha -> PassoFalha(estado, aoEscolherArquivo)
         }
     }
@@ -93,6 +94,7 @@ private fun ColumnScope.PassoPrevia(
     estado: EstadoDaImportacao.Previa,
     aoConfirmar: () -> Unit,
     aoEscolherArquivo: () -> Unit,
+    salvando: Boolean,
 ) {
     Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Text("${estado.origem} · ${estado.nomeDoArquivo}", style = MaterialTheme.typography.titleMedium)
@@ -102,7 +104,11 @@ private fun ColumnScope.PassoPrevia(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Button(onClick = aoConfirmar, enabled = estado.novas.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+    Button(
+        onClick = aoConfirmar,
+        enabled = estado.novas.isNotEmpty() && !salvando,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Text(if (estado.novas.isEmpty()) "Nada novo para importar" else "Importar ${quantos(estado.novas.size)}")
     }
     OutlinedButton(onClick = aoEscolherArquivo, modifier = Modifier.fillMaxWidth()) { Text("Escolher outro arquivo") }

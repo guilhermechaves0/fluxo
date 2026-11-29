@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Depois de girar a tela o arquivo já foi entregue; ler de novo repetiria a importação.
         val compartilhado = if (savedInstanceState == null) arquivoCompartilhado(this, intent) else null
-        setContent { FluxoApp(arquivoCompartilhado = compartilhado) }
+        // filesDir é a pasta privada do app, onde o cache grava os arquivos.
+        setContent { FluxoApp(pastaDeDados = filesDir.absolutePath, arquivoCompartilhado = compartilhado) }
     }
 }

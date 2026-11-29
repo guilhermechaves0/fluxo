@@ -1,7 +1,7 @@
 package br.ufrn.fluxo.presentation.importacao
 
-import br.ufrn.fluxo.data.ExtratoNaApi
 import br.ufrn.fluxo.data.transacoesDeExemplo
+import br.ufrn.fluxo.domain.Extrato
 import br.ufrn.fluxo.dominio.Tipo
 import br.ufrn.fluxo.dominio.Transacao
 import kotlinx.datetime.LocalDate
@@ -16,10 +16,20 @@ class ImportacaoTest {
     fun oQueJaEstaNaListaNaoEntraDeNovo() {
         val existentes = transacoesDeExemplo + transacao("imp-nubank-1", 5)
         val extrato =
-            ExtratoNaApi("Nubank", listOf(transacao("imp-nubank-1", 5), transacao("imp-nubank-2", 7)), emptyList())
+            Extrato("Nubank", listOf(transacao("imp-nubank-1", 5), transacao("imp-nubank-2", 7)), emptyList())
         val previa = montarPrevia("extrato.ofx", extrato, existentes)
         assertEquals(listOf("imp-nubank-2"), previa.novas.map { it.id })
         assertEquals(1, previa.repetidas)
+    }
+
+    @Test
+    fun descricaoComEspacoNaPontaContaComoRepetida() {
+        // A api grava a descrição sem os espaços das pontas; o extrato traz como veio.
+        val existente = transacao("abc", 5)
+        val doExtrato = existente.copy(id = "imp-1", descricao = "  ${existente.descricao} ")
+        val previa = montarPrevia("a.ofx", Extrato("Banco", listOf(doExtrato), emptyList()), listOf(existente))
+        assertEquals(1, previa.repetidas)
+        assertEquals(0, previa.novas.size)
     }
 
     @Test
