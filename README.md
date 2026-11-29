@@ -73,9 +73,20 @@ As camadas do app, os estados da tela e a cópia local dos dados estão em [docs
 
 ## No ar
 
-A api vai para o ar no Render, a partir da imagem que o CI publica no GitHub Container Registry, e o banco é um
-PostgreSQL gerenciado, no Neon. A cada merge na `main`, o [workflow de CI](.github/workflows/ci.yml) faz a implantação
-sem passo manual:
+A api está no ar no Render, a partir da imagem que o CI publica no GitHub Container Registry, com o banco num
+PostgreSQL gerenciado, no Neon.
+
+| O que | Endereço |
+|---|---|
+| Api | https://fluxo-api-vbvy.onrender.com |
+| Health check | https://fluxo-api-vbvy.onrender.com/health |
+| Swagger UI | https://fluxo-api-vbvy.onrender.com/swagger |
+| Documento OpenAPI | https://fluxo-api-vbvy.onrender.com/openapi.json |
+
+O plano gratuito desliga o serviço depois de 15 minutos sem uso, então a primeira resposta pode levar cerca de um
+minuto. A api ainda não tem login, por isso o banco no ar só recebe dados de exemplo.
+
+A cada merge na `main`, o [workflow de CI](.github/workflows/ci.yml) faz a implantação sem passo manual:
 
 1. Roda os testes das duas stacks e o `buf lint`.
 2. Constrói as imagens e publica as duas, com a etiqueta do commit e `latest`, em
@@ -315,7 +326,7 @@ Na Sprint 0, entreguei a primeira tela do aplicativo, a api com dados em memóri
 ### DIM0547 (Web II)
 - [x] Microsserviço em Go com a responsabilidade justificada na ADR 0004
 - [x] Contrato Protobuf comentado, `buf lint` no CI, stubs gerados e a api chamando com prazo e erro tratado
-- [x] Imagens publicadas pelo CI, migração pelo CI, segredos fora do repositório e api que responde sem o Go
+- [x] Api no ar no Render com o banco no Neon, imagens e migração pelo CI, segredos fora do repositório e api que responde sem o Go
 - [x] `docker compose up --build` sobe tudo do zero, com testes unitários, de integração e de arquitetura no CI
 - [x] README, OpenAPI por URL, ADRs 0004 e 0005 e licença
 
