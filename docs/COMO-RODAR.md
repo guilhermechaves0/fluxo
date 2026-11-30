@@ -33,7 +33,7 @@ O `local.properties` guarda o caminho do SDK na máquina e fica fora do reposit�
 | `mise run run:importador` | Roda o importador sem container |
 | `mise run run:app` | Abre o app no desktop |
 | `mise run run:android` | Instala e abre o app no celular conectado por USB |
-| `mise run run:deeplink t-03` | Abre no celular o detalhe da transação `t-03` pelo link `fluxo://transacao/t-03` |
+| `mise run run:deeplink ID` | Abre no celular o detalhe da transação com esse id, pelo link `fluxo://transacao/ID`. O id é o que a api devolve |
 
 ## Só com o Docker
 
@@ -44,6 +44,33 @@ dos containers e sobe o banco, o importador e a api:
 docker compose up --build
 docker compose ps    # os três serviços aparecem como healthy
 ```
+
+## O app e a api
+
+O app busca os dados na api. O endereço padrão é `http://localhost:8081`, para não disputar a porta 8080 com outros
+servidores da máquina. O jeito mais curto é subir a api nessa porta:
+
+```bash
+FLUXO_API_PORTA=8081 docker compose up --build -d --wait
+mise run run:app
+```
+
+| Onde o app roda | Como apontar para a api |
+|---|---|
+| Desktop | A variável de ambiente `FLUXO_API` ou a propriedade `-Dfluxo.api` trocam o endereço: `FLUXO_API=http://localhost:8080 mise run run:app` |
+| Celular por USB | `adb reverse tcp:8081 tcp:8081` faz o `localhost` do aparelho chegar à api do computador. Depois, `mise run run:android` |
+| Emulador | Trocar a constante de `app/src/androidMain/kotlin/br/ufrn/fluxo/data/Endereco.android.kt` por `http://10.0.2.2:8081` |
+
+O app usa uma conta só na api, chamada Principal, e a cria na primeira vez.
+
+A última lista recebida fica guardada no aparelho. Para ver cada estado da tela:
+
+| Estado | Como chegar nele |
+|---|---|
+| Lista vazia | Banco novo (`docker compose down -v` antes de subir) e o app aberto |
+| Sucesso | Um lançamento pelo app ou um extrato importado |
+| Sem rede, com a última lista | `docker compose stop fluxo-api` e o app aberto de novo. A faixa avisa que a lista pode estar desatualizada |
+| Erro com Tentar de novo | A api parada e nada guardado: apagar `~/.fluxo/transacoes.preferences_pb` no desktop ou limpar os dados do app no Android |
 
 ## Banco de dados
 
