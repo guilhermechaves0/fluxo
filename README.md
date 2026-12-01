@@ -36,6 +36,8 @@ serviços e aplica as migrações no banco gerenciado. No app, o estado foi para
 | Item | Link |
 |---|---|
 | Quadro da sprint | [github.com/users/guilhermechaves0/projects/2](https://github.com/users/guilhermechaves0/projects/2/views/1?filterQuery=sprint%3A2) |
+| Vídeo de DIM0524 (Móveis) | [youtu.be/EfcjQS8qs8s](https://youtu.be/EfcjQS8qs8s) |
+| Vídeo de DIM0547 (Web II) | [youtu.be/FulF02EL6mc](https://youtu.be/FulF02EL6mc) |
 | Arquitetura do app | [docs/arquitetura.md](docs/arquitetura.md) |
 | Decisões de arquitetura | [ADR 0004](docs/decisoes/0004-importador-em-go-por-grpc.md), sobre o importador em Go, e [ADR 0005](docs/decisoes/0005-implantacao-com-ghcr-render-e-neon.md), sobre a implantação |
 | Contrato gRPC | [protos/fluxo/importador/v1/importador.proto](protos/fluxo/importador/v1/importador.proto) |
@@ -261,6 +263,14 @@ Content-Type: application/problem+json
 {"type":"https://fluxo.ufrn.br/erros/importador-indisponivel","title":"Importador indisponível","status":503,"detail":"O importador de extratos não respondeu.","instance":"/importacoes/previa"}
 ```
 
+## Vídeos
+
+| Sprint | DIM0524 (Móveis) | DIM0547 (Web II) |
+|---|---|---|
+| 2 | [youtu.be/EfcjQS8qs8s](https://youtu.be/EfcjQS8qs8s) | [youtu.be/FulF02EL6mc](https://youtu.be/FulF02EL6mc) |
+| 1 | [youtu.be/QDT6kR2T33U](https://youtu.be/QDT6kR2T33U) | [youtu.be/yrVUfd3lPBk](https://youtu.be/yrVUfd3lPBk) |
+| 0 | [youtu.be/8J29oE8NZKk](https://youtu.be/8J29oE8NZKk) | [youtu.be/PD6YycyKgCg](https://youtu.be/PD6YycyKgCg) |
+
 ## Sprint 1
 
 Na Sprint 1, o app ganhou as telas do MVP, ligadas por um grafo de navegação com rotas tipadas e um deep link, o tema
@@ -322,6 +332,7 @@ Na Sprint 0, entreguei a primeira tela do aplicativo, a api com dados em memóri
 - [x] Cópia local: o app abre sem rede com a última lista
 - [x] 24 testes de ViewModel com Turbine e 26 de interface, no CI
 - [x] `docs/arquitetura.md`, README e APK de debug numa release
+- [x] Vídeo 5 min
 
 ### DIM0547 (Web II)
 - [x] Microsserviço em Go com a responsabilidade justificada na ADR 0004
@@ -329,6 +340,7 @@ Na Sprint 0, entreguei a primeira tela do aplicativo, a api com dados em memóri
 - [x] Api no ar no Render com o banco no Neon, imagens e migração pelo CI, segredos fora do repositório e api que responde sem o Go
 - [x] `docker compose up --build` sobe tudo do zero, com testes unitários, de integração e de arquitetura no CI
 - [x] README, OpenAPI por URL, ADRs 0004 e 0005 e licença
+- [x] Vídeo 5 min
 
 ## Checklist da Sprint 1
 
